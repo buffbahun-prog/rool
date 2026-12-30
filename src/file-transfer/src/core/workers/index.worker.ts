@@ -523,7 +523,7 @@ async function initFileWritabe(metadata: FileMetadata, chunkSize: number) {
 // just after reconnecting. Only advertise bytes committed to the writable.
 const writing = new Set<number>();
 const drained = new Set<() => void>();
-async function decodeDecryptAndWriteToDisk(packet: ArrayBuffer): Promise<void> {
+async function decodeDecryptAndWriteToDisk(packet: Uint8Array): Promise<void> {
   let chunkId: null | number = null;
   try {
     if (!fileWritable) {
@@ -534,7 +534,7 @@ async function decodeDecryptAndWriteToDisk(packet: ArrayBuffer): Promise<void> {
         throw new Error("worker: transfer key not initialized properly");
     }
 
-    const chunkPayload = decodeChunkPayload(new Uint8Array(packet));
+    const chunkPayload = decodeChunkPayload(packet);
 
     if (chunkPayload.fileId !== fileWritable.metadata.fileId) {
         return;

@@ -50,6 +50,7 @@ export enum DataType {
   FilePauseAck = 19,
   ResumeState = 20,
   Suspend = 21,
+  Parallel = 22,
 }
 
 export enum TransferState {
@@ -257,7 +258,7 @@ export type WorkerRequest = {action: WorkerAction.GetLocalTransferKey; payload: 
                           | {action: WorkerAction.InitWritable; payload: {metadata: FileMetadata; chunkSize: number}}
                           | {action: WorkerAction.InitEncryption; payload: {fileId: number, chunkId: number, start: boolean}}
                           | {action: WorkerAction.InitGetChunks; payload: {fileId: number}}
-                          | {action: WorkerAction.SetIncomingChunk; payload: {packet: ArrayBuffer}}
+                          | {action: WorkerAction.SetIncomingChunk; payload: {packet: Uint8Array}}
                           | {action: WorkerAction.GetBitmap; payload: {fileId: number}}
                           | {action: WorkerAction.RetryMissingChunks; payload: {fileId: number; bitmap: ArrayBuffer}}
                           | {action: WorkerAction.GetFileHash; payload: {fileId: number;}}

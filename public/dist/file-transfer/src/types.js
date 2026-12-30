@@ -48,6 +48,7 @@ export var DataType;
     DataType[DataType["FilePauseAck"] = 19] = "FilePauseAck";
     DataType[DataType["ResumeState"] = 20] = "ResumeState";
     DataType[DataType["Suspend"] = 21] = "Suspend";
+    DataType[DataType["Parallel"] = 22] = "Parallel";
 })(DataType || (DataType = {}));
 export var TransferState;
 (function (TransferState) {

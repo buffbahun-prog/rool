@@ -57,3 +57,13 @@ This optional transport test uses fixed sizes independent of the ordinary sample
 - A separate confirmed WebRTC channel coordinates the test. Sender timing ends when the receiver acknowledges all data lanes. Setup, file processing and disk I/O are excluded. Control RTT is the median of five idle ping round trips. Selected candidate types, protocol and ICE RTT depend on browser stats availability. Exports omit SDP, IP addresses and room codes.
 
 For an independent LAN reference, run `iperf3 -s` on the laptop on a trusted private network. Use an iperf3 client on the phone with the laptop's LAN address. Run `iperf3 -c LAPTOP_LAN_IP -t 15` for phone to laptop and repeat with `-R` for laptop to phone. Stop the server after testing. Divide Mbps by 8.388608 for MiB/s. TCP and WebRTC can perform differently, so compare repeated runs under the same conditions.
+
+## Parallel file transfers
+
+Normal transfers totaling at least 16 MiB can use up to four WebRTC peer connections automatically. The receiver advertises support in the metadata acknowledgement. Smaller transfers and older senders or receivers keep the original single path. The cutoff is a starting heuristic to avoid setup costs on small files.
+
+Rool starts sending immediately on the original connection. It negotiates three additional ordered channels on separate connections through the existing encrypted WebRTC channel. Control messages stay on the original connection. File workers still encrypt 128 KiB chunks and verify the completed file. The sender chooses the least buffered open channel for each chunk, rotates ties and shares an approximately 8 MiB queue budget. This responds to congestion without running a speed test first.
+
+At the end of each file, extra channels acknowledge an ordered marker before the receiver checks for missing chunks. Failed paths drop out. Missing chunks retry on the original connection. After background recovery, the app negotiates fresh paths once pause states are synchronized.
+
+Only normal file transfers use this scheduler. The original speed test retains its single-connection reference, and Network diagnostics still tests fixed configurations. To compare production performance, time the same large file through receiver verification in both directions on the same devices. Parallelism may increase CPU and battery use, and improvements depend on the network.

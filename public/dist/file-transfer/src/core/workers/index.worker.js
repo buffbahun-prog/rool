@@ -511,7 +511,7 @@ async function decodeDecryptAndWriteToDisk(packet) {
         if (!remoteTransferKey) {
             throw new Error("worker: transfer key not initialized properly");
         }
-        const chunkPayload = decodeChunkPayload(new Uint8Array(packet));
+        const chunkPayload = decodeChunkPayload(packet);
         if (chunkPayload.fileId !== fileWritable.metadata.fileId) {
             return;
         }
