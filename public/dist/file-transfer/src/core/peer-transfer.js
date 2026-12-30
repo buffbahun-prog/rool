@@ -1,3 +1,4 @@
+import { ChannelSender } from "./channel-sender.js";
 import { createPeerConnection } from "./webrtc.js";
 import { DataType, PeerType, TransferState, WorkerAction } from "../types.js";
 import { isBitmapComplete } from "../utils/convert.js";
@@ -11,6 +12,7 @@ export class PeerTransfer extends TypedEmitter {
         super();
         this.workersFileMap = [];
         this.fileTransferState = new Map();
+        this.sendFailed = false;
         this.localEncKeys = null;
         this.remoteEncPublicKey = null;
         this.localSigKeys = null;
@@ -44,7 +46,6 @@ export class PeerTransfer extends TypedEmitter {
                 ordered: false,
                 maxRetransmits: 0,
             });
-            this.dataChannel.bufferedAmountLowThreshold = PeerTransfer.MIN_BUFFER;
             this.dataChannel.binaryType = "arraybuffer";
         }
         else {
@@ -108,6 +109,7 @@ export class PeerTransfer extends TypedEmitter {
     dataChannelEvents() {
         if (!this.dataChannel)
             throw new Error("Data channels not initialized properly");
+        this.sender = new ChannelSender(this.dataChannel);
         this.dataChannel.onopen = () => {
             console.log("data channel opened");
             this.onUpdateTransferState(TransferState.PublicKeySend);
@@ -119,7 +121,7 @@ export class PeerTransfer extends TypedEmitter {
             this.onRecieveData(payload);
         };
         this.dataChannel.onerror = (ev) => {
-            this.emit("error", ev.error);
+            this.failSend(ev.error);
         };
     }
     async addRemoteCandidate(candidates) {
@@ -374,7 +376,7 @@ export class PeerTransfer extends TypedEmitter {
                                 });
                             }
                             if (packet) {
-                                await this.sendWithBackPressure(new Uint8Array(packet), () => {
+                                const sent = await this.sendWithBackPressure(new Uint8Array(packet), () => {
                                     const bufferPauseReq = {
                                         action: WorkerAction.BackpressurePause,
                                         payload: {
@@ -391,6 +393,8 @@ export class PeerTransfer extends TypedEmitter {
                                     };
                                     worker.postMessage(bufferResumeReq);
                                 });
+                                if (!sent)
+                                    return;
                             }
                             if (isLastChunk) {
                                 const packet = new Uint8Array(2);
@@ -910,57 +914,45 @@ export class PeerTransfer extends TypedEmitter {
             await this.sendWithBackPressure(ackPacket);
         }
     }
-    async sendUntilAckTrue(payload, checkAck) {
-        if (!this.dataChannel)
-            throw new Error("Data channels not initialized properly");
-        if (payload.byteLength <= 0)
-            throw new Error("Data payload empty");
-        let retries = 0;
-        const MAX_RETRIES = 20;
-        while (retries < MAX_RETRIES) {
-            if (checkAck())
-                return;
-            if (this.dataChannel.readyState !== "open")
-                throw new Error("Connect not open");
-            await this.sendWithBackPressure(payload);
-            const delay = 500 * (retries + 1);
-            await new Promise((r) => setTimeout(r, delay));
-            retries++;
-        }
-        throw new Error("Ack timeout");
-    }
-    async waitForBufferedAmountLow() {
-        if (!this.dataChannel)
-            throw new Error("Data channels not initialized properly");
-        if (this.dataChannel.bufferedAmount <=
-            this.dataChannel.bufferedAmountLowThreshold) {
+    failSend(error) {
+        if (this.sendFailed)
             return;
+        this.sendFailed = true;
+        this.sender?.stop();
+        // Leave receiver workers available for downloads of already verified files.
+        if (this.peerType === PeerType.Sender) {
+            for (const { worker } of this.workersFileMap)
+                worker.terminate();
         }
-        return new Promise((resolve) => {
-            if (!this.dataChannel)
-                throw new Error("Data channels not initialized properly");
-            const handler = () => {
-                if (!this.dataChannel)
-                    throw new Error("Data channels not initialized properly");
-                this.dataChannel.removeEventListener("bufferedamountlow", handler);
-                resolve();
-            };
-            this.dataChannel.addEventListener("bufferedamountlow", handler);
-        });
+        this.emit("error", error instanceof Error ? error : new Error("Transfer failed"));
     }
-    async sendWithBackPressure(data, onBufferHigh, onBufferLow) {
-        if (!this.dataChannel)
-            throw new Error("Data channel not initialized");
-        if (this.dataChannel.bufferedAmount > PeerTransfer.MAX_BUFFER) {
-            onBufferHigh?.();
-            await this.waitForBufferedAmountLow();
-            onBufferLow?.();
+    async sendUntilAckTrue(payload, checkAck) {
+        if (this.sendFailed)
+            return;
+        try {
+            if (!this.sender)
+                throw new Error("Transfer channel not initialized");
+            await this.sender.sendUntilAck(payload, checkAck);
         }
-        this.dataChannel.send(data);
+        catch (error) {
+            this.failSend(error);
+        }
+    }
+    async sendWithBackPressure(data, pause, resume) {
+        if (this.sendFailed)
+            return false;
+        try {
+            if (!this.sender)
+                throw new Error("Transfer channel not initialized");
+            await this.sender.send(data, pause, resume);
+            return true;
+        }
+        catch (error) {
+            this.failSend(error);
+            return false;
+        }
     }
 }
-PeerTransfer.MAX_BUFFER = 8 * 1024 * 1024;
-PeerTransfer.MIN_BUFFER = 4 * 1024 * 1024;
 PeerTransfer.CHUNK_SIZE = 128 * 1024;
 function encodePublicKeys(publicEncKeyBuff, publicSigKeyBuff) {
     const totalBufferLength = 1 + publicEncKeyBuff.length + publicSigKeyBuff.length;

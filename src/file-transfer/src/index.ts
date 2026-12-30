@@ -673,6 +673,7 @@ createRoomBtn?.addEventListener("click", async () => {
   if (infoBar) infoBar.classList.add("show-info");
   senderWS = new SenderWS();
   senderWRTC = new PeerTransfer(PeerType.Sender ,fileHandles as FileSystemFileHandle[] | File[]);
+  senderWRTC.on("error", (error) => popoverUI("error", error.message));
 
   senderWS.on("roomCreate", (payload) => {
     const code = payload.code;
@@ -834,6 +835,7 @@ roomJoinBtn?.addEventListener("click", async () => {
   if (infoBarTextR) infoBarTextR.textContent = "Joining Room";
   recieverWS = new RecieverWS();
   recieverWRTC = new PeerTransfer(PeerType.Reciever, []);
+  recieverWRTC.on("error", (error) => popoverUI("error", error.message));
 
   recieverWS.on("roomJoining", () => {
     if (infoBarTextR) infoBarTextR.textContent = "Joining Room";
