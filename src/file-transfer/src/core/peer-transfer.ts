@@ -652,7 +652,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
         if (this.peerType === PeerType.Sender) {
             const fileHandle = this.fileHandleList[fileId];
             if (!fileHandle) throw new Error(`Cant find fileHandle for file id: ${fileId}`);
-            const file = (fileHandle instanceof FileSystemFileHandle) ? await fileHandle.getFile() : fileHandle;
+            const file = ("getFile" in fileHandle) ? await fileHandle.getFile() : fileHandle;
 
             const metadataReq: WorkerRequest = {
                 action: WorkerAction.GetMetadata,
@@ -990,7 +990,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
   private async sendFileListMetadata() {
     const metadataList: FileMetadata[] = [];
     for (const [index, fileHandle] of this.fileHandleList.entries()) {
-        let fileObj = (fileHandle instanceof FileSystemFileHandle) ?
+        let fileObj = ("getFile" in fileHandle) ?
                       await fileHandle.getFile() : fileHandle;
         const fileId = index;
         const fileName = fileObj.name;

@@ -1,11 +1,7 @@
 {
   "name": "rool",
   "version": "1.0.0",
-  "description": "a website for utility tools and apps",
-  "keywords": [
-    "utility",
-    "tools"
-  ],
+  "description": "Direct browser-to-browser file transfers",
   "homepage": "https://github.com/buffbahun-prog/rool#readme",
   "bugs": {
     "url": "https://github.com/buffbahun-prog/rool/issues"
@@ -17,24 +13,18 @@
   "license": "ISC",
   "author": "buffbahun",
   "type": "module",
-  "main": "index.js",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "watch": "tsc --watch",
+    "watch": "node --watch-path=src --watch-path=public/index.html --watch-path=public/style.css --watch-path=public/assets --watch-path=public/manifest.webmanifest --watch-path=scripts scripts/build.mjs",
     "deploy": "wrangler deploy",
-    "preview": "wrangler dev"
+    "preview": "wrangler dev",
+    "test": "node --test tests/*.test.mjs",
+    "predeploy": "npm run build",
+    "prepreview": "npm run build"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260609.1",
     "typescript": "^6.0.3",
     "wrangler": "^4.94.0"
-  },
-  "dependencies": {
-    "fs-extra": "^11.3.5",
-    "gray-matter": "^4.0.3",
-    "katex": "^0.17.0",
-    "markdown-it": "^14.2.0",
-    "markdown-it-texmath": "^1.0.0",
-    "shiki": "^4.1.0"
   }
 }

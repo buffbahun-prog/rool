@@ -1,0 +1,40 @@
+const ready = document.getElementById("ready")!;
+const install = document.getElementById("install")!;
+const notice = document.getElementById("offline")!;
+
+function updateConnection() {
+  notice.hidden = navigator.onLine;
+  for (const id of ["roomJoinBtn", "createRoomBtn"]) {
+    const button = document.getElementById(id) as HTMLButtonElement;
+    button.disabled = !navigator.onLine || button.dataset.busy === "true";
+  }
+}
+window.addEventListener("online", updateConnection);
+window.addEventListener("offline", updateConnection);
+updateConnection();
+
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  install.hidden = false;
+  install.onclick = async () => {
+    install.hidden = true;
+    await (event as Event & {prompt(): Promise<unknown>}).prompt();
+  };
+});
+window.addEventListener("appinstalled", () => { install.hidden = true; });
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").then(registration => {
+    const worker = registration.installing;
+    worker?.addEventListener("statechange", () => {
+      if (worker.state === "redundant" && !registration.active) {
+        ready.textContent = "Offline setup failed. Reload when online.";
+      }
+    });
+    return navigator.serviceWorker.ready;
+  }).then(() => {
+    ready.textContent = "App available offline · Internet needed to pair";
+  }).catch(() => {
+    ready.textContent = "Offline setup unavailable in this browser";
+  });
+}
