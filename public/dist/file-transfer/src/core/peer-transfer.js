@@ -1,18 +1,31 @@
+import { ParallelTransfer } from "./parallel.js";
 import { ChannelSender } from "./channel-sender.js";
 import { createPeerConnection } from "./webrtc.js";
 import { DataType, PeerType, TransferState, WorkerAction } from "../types.js";
 import { isBitmapComplete } from "../utils/convert.js";
 import { TypedEmitter } from "./emmiter.js";
-import { getBigUint64BE, getUint32BE, setBigUint64BE, setUint32BE } from "./transfer.js";
+import { CHUNK_SIZE, getBigUint64BE, getUint32BE, setBigUint64BE, setUint32BE } from "./transfer.js";
 import { SpeedCalculator } from "./speedCalculator.js";
 import { createSignature, decryptData, encryptData, exportPublicKeyToBinary, generateEncryptionKeyPair, generateSafetyNumber, generateSigningKeyPair, generateTemporaryTransferKey, importEncryptionPublicKey, importSigningPublicKey, lockTransferKeyWithRemotePublicKey, unlockTransferKeyWithPrivateKey, verifySignature } from "../crypto/encrypt-decrypt.js";
 import { Recovery } from "./recovery.js";
 export class PeerTransfer extends TypedEmitter {
+    enableParallel() {
+        if (this.probe || this.parallel || !this.dataChannel || !this.fileMetadataList ||
+            this.fileMetadataList.reduce((size, file) => size + file.fileSize, 0) < 16 * 1024 * 1024)
+            return;
+        this.parallelEnabled = true;
+        this.parallel = new ParallelTransfer(this.dataChannel, this.peerType === PeerType.Sender, packet => void this.onRecieveData(packet));
+    }
+    stopParallel() {
+        this.parallel?.stop();
+        this.parallel = undefined;
+    }
     constructor(peerType, fileList, probe) {
         super();
         this.probe = probe;
         this.workersFileMap = [];
         this.fileTransferState = new Map();
+        this.parallelEnabled = false;
         this.sendFailed = false;
         this.localEncKeys = null;
         this.remoteEncPublicKey = null;
@@ -163,6 +176,7 @@ export class PeerTransfer extends TypedEmitter {
         }
         clearTimeout(this.syncTimeout);
         this.recovery?.stop();
+        this.stopParallel();
         this.sender?.stop();
         this.sender = undefined;
         this.dataChannel = null;
@@ -257,6 +271,8 @@ export class PeerTransfer extends TypedEmitter {
             }
         });
         this.interrupted = false;
+        if (this.parallelEnabled)
+            this.enableParallel();
         this.release?.();
         this.ready = undefined;
         this.release = undefined;
@@ -392,6 +408,7 @@ export class PeerTransfer extends TypedEmitter {
                 throw new Error("local, remote transfer keys not properly initialized for workers");
             const { worker, fileId } = wfm;
             let retrying = false;
+            const inFlight = new Set();
             const fileMetadataForId = this.fileMetadataList?.find((fml) => fml.fileId === fileId);
             if (!fileMetadataForId)
                 throw new Error(`Cant find metadata for file with id: ${fileId}`);
@@ -429,7 +446,7 @@ export class PeerTransfer extends TypedEmitter {
                                 });
                             }
                             if (packet) {
-                                const sent = await this.sendWithBackPressure(new Uint8Array(packet), () => {
+                                const sending = this.sendWithBackPressure(new Uint8Array(packet), () => {
                                     const bufferPauseReq = {
                                         action: WorkerAction.BackpressurePause,
                                         payload: {
@@ -445,11 +462,18 @@ export class PeerTransfer extends TypedEmitter {
                                         }
                                     };
                                     worker.postMessage(bufferResumeReq);
-                                });
+                                }, !retrying);
+                                inFlight.add(sending);
+                                const sent = await sending;
+                                inFlight.delete(sending);
                                 if (!sent)
                                     return;
                             }
                             if (isLastChunk) {
+                                if (inFlight.size)
+                                    await Promise.all(inFlight);
+                                if (this.parallel)
+                                    await this.parallel.flush(fileId);
                                 const packet = new Uint8Array(2);
                                 packet[0] = DataType.ChunkSendComplete;
                                 packet[1] = fileId;
@@ -527,6 +551,7 @@ export class PeerTransfer extends TypedEmitter {
                             const fileId = result.fileId;
                             initWrittenFileIds[fileId] = true;
                             if (initWrittenFileIds.every(Boolean)) {
+                                this.enableParallel();
                                 this.writableReady = true;
                                 this.onSendData(DataType.FileListMetadataAck);
                             }
@@ -537,6 +562,8 @@ export class PeerTransfer extends TypedEmitter {
                         if (status === "SUCCESS" && result) {
                             const { fileId, fileName } = result;
                             this.fileHandlesForDownload.set(fileId, fileName);
+                            if (this.finished)
+                                this.stopParallel();
                         }
                         break;
                     }
@@ -743,8 +770,13 @@ export class PeerTransfer extends TypedEmitter {
                 this.onFileListMetadataRecieve(data).catch(error => this.failSend(error));
                 break;
             case DataType.FileListMetadataAck:
+                if (!this.fileMetadataRecievedAck && data[0] === 1 && this.peerType === PeerType.Sender)
+                    this.enableParallel();
                 this.fileMetadataRecievedAck = true;
                 this.onUpdateTransferState(TransferState.FileTrasnferStart);
+                break;
+            case DataType.Parallel:
+                this.parallel?.handle(data);
                 break;
             case DataType.FileChunk: {
                 const fileId = data[4];
@@ -752,14 +784,14 @@ export class PeerTransfer extends TypedEmitter {
                 this.speedCalc.addSample(payload.length);
                 const worker = this.getFileIdWorker(fileId);
                 if (worker) {
-                    const slicedPayload = data.slice().buffer;
+                    // Transfer the original RTC buffer. The view skips the packet type.
                     const setChunkReq = {
                         action: WorkerAction.SetIncomingChunk,
                         payload: {
-                            packet: slicedPayload
+                            packet: data
                         }
                     };
-                    worker.postMessage(setChunkReq, [slicedPayload]);
+                    worker.postMessage(setChunkReq, [data.buffer]);
                 }
                 break;
             }
@@ -814,6 +846,8 @@ export class PeerTransfer extends TypedEmitter {
             case DataType.FileHashAck: {
                 const fileId = data[0];
                 this.filesHashAck.set(fileId, true);
+                if (this.finished)
+                    this.stopParallel();
                 break;
             }
             case DataType.TransferPause:
@@ -931,12 +965,9 @@ export class PeerTransfer extends TypedEmitter {
         this.onUpdateTransferState(TransferState.FileTrasnferStart);
     }
     async sendAckMessage(ackDataType) {
-        const totalBufferLength = 1;
-        const packetBuffer = new Uint8Array(totalBufferLength);
-        let byteOffset = 0;
-        const dataTypeValue = ackDataType;
-        packetBuffer[byteOffset] = dataTypeValue;
-        byteOffset++;
+        // Legacy senders ignore the optional capability byte.
+        const packetBuffer = ackDataType === DataType.FileListMetadataAck && this.parallel
+            ? Uint8Array.of(ackDataType, 1) : Uint8Array.of(ackDataType);
         await this.sendWithBackPressure(packetBuffer);
     }
     async onFileHashRecieve(payload) {
@@ -985,6 +1016,7 @@ export class PeerTransfer extends TypedEmitter {
         if (!this.probe)
             return;
         this.sendFailed = true;
+        this.stopParallel();
         this.sender?.stop();
         for (const { worker } of this.workersFileMap)
             worker.terminate();
@@ -998,6 +1030,7 @@ export class PeerTransfer extends TypedEmitter {
         clearTimeout(this.syncTimeout);
         this.recovery?.stop();
         this.release?.();
+        this.stopParallel();
         this.sender?.stop();
         // Leave receiver workers available for downloads of already verified files.
         if (this.peerType === PeerType.Sender) {
@@ -1039,7 +1072,7 @@ export class PeerTransfer extends TypedEmitter {
         if (this.pendingAcks.get(key) === payload)
             this.pendingAcks.delete(key);
     }
-    async sendWithBackPressure(data, pause, resume) {
+    async sendWithBackPressure(data, pause, resume, allowParallel = false) {
         while (!this.sendFailed) {
             while (this.ready && !this.sendFailed)
                 await this.ready;
@@ -1051,7 +1084,11 @@ export class PeerTransfer extends TypedEmitter {
             try {
                 let blocked = false;
                 try {
-                    await sender.send(data, () => { blocked = true; pause?.(); });
+                    const block = () => { blocked = true; pause?.(); };
+                    if (allowParallel && this.parallel && data[0] === DataType.FileChunk)
+                        await this.parallel.send(data, block);
+                    else
+                        await sender.send(data, block);
                 }
                 finally {
                     if (blocked)
@@ -1068,7 +1105,7 @@ export class PeerTransfer extends TypedEmitter {
         return false;
     }
 }
-PeerTransfer.CHUNK_SIZE = 128 * 1024;
+PeerTransfer.CHUNK_SIZE = CHUNK_SIZE;
 function encodePublicKeys(publicEncKeyBuff, publicSigKeyBuff) {
     const totalBufferLength = 1 + publicEncKeyBuff.length + publicSigKeyBuff.length;
     const packetBuffer = new Uint8Array(totalBufferLength);
