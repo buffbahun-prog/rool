@@ -48,7 +48,7 @@ export class PeerTransfer extends TypedEmitter {
         this.pendingCandidates = [];
         if (this.peerType === PeerType.Sender) {
             // Ordered, reliable delivery keeps a rapid resume behind its pause.
-            this.dataChannel = this.pc.createDataChannel(probe ? "rool-speed-v1" : "fileTransfer-v2");
+            this.dataChannel = this.pc.createDataChannel(probe?.label ?? "fileTransfer-v2");
             this.dataChannel.binaryType = "arraybuffer";
         }
         else {
@@ -176,9 +176,9 @@ export class PeerTransfer extends TypedEmitter {
         if (!channel)
             throw new Error("Data channel not initialized");
         channel.binaryType = "arraybuffer";
-        if ((channel.label === "rool-speed-v1") !== !!this.probe) {
+        if (this.probe ? channel.label !== this.probe.label : channel.label?.startsWith("rool-")) {
             channel.close();
-            return this.failSend(new Error("Open Speed test on both devices to run a benchmark."));
+            return this.failSend(new Error("Choose the same test on both devices."));
         }
         this.sender = new ChannelSender(channel, this.probe?.sampleQueue.bind(this.probe));
         this.probe?.attach(channel, this.sender);

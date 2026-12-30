@@ -199,3 +199,11 @@ li { background: var(--panel); border-radius: 6px; padding: 12px; margin-bottom:
 #results > * { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--line) }
 #results dd { text-align: right; color: var(--red); font-weight: bold }
 #results small { display: block; color: var(--muted); font-weight: normal }
+#networkTest { accent-color: var(--red); width: 1.2em; height: 1.2em; vertical-align: middle }
+#telemetry { font-size: .9rem; font-variant-numeric: tabular-nums }
+#bars { display: flex; align-items: flex-end; gap: 2px; height: 70px; background: var(--panel) }
+#bars span { width: 2.3%; background: var(--red) }
+#telemetry table { width: 100%; border-collapse: collapse }
+#telemetry caption { color: var(--red); text-align: left; font-weight: bold }
+#telemetry :is(th, td) { padding: 7px 3px; border-bottom: 1px solid var(--line); text-align: right }
+#telemetry :is(th, td):first-child { text-align: left }

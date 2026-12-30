@@ -44,3 +44,16 @@ Open **Speed test** under Send and Receive, or navigate to `/?benchmark`. Pick 8
 Peak send queue measures the channel's buffered bytes after sends in each pass. Page JS heap is sampled every 100 ms where supported. It excludes worker and native allocations and is only an estimate. **Save JSON** exports local results without room codes, addresses or file names. Missing metrics are null.
 
 For comparisons, use the same devices, direction, network and size. Run three times and compare medians. A large gap between raw and verified speeds suggests looking at the file pipeline. Check local results on both devices. The individual stages can overlap, so adding their times will not predict total throughput.
+
+## Network diagnostics (V2)
+
+Open Speed test and check **Network diagnostics · V2** on **both** devices. Host on the laptop and join on the phone. Confirm the safety codes and leave both screens awake. The guest sends automatically on reverse passes. Save JSON on either device to get results for both directions. Each export describes that device's own ICE paths and control-channel latency.
+
+This optional transport test uses fixed sizes independent of the ordinary sample selector. It sends up to 1,816 MiB of generated payload plus overhead across both directions. Use an unmetered network. Allow several minutes. A stalled pass times out after 90 seconds and the whole diagnostic session after 30 minutes. Cancel to stop early and export completed passes.
+
+- The baseline uses one ordered data channel on one connection, an 8 MiB send buffer and the largest supported chunk among 16, 32, 64 and 128 KiB. Higher unsupported sizes are omitted.
+- Change one parameter per comparison. Try the other supported chunks, 1/2/4/16 MiB aggregate buffers, 2/4/8 channels or 2/4 peer connections. Each direction gets three 20 MiB passes per setting in rotating order. The table shows medians of completed runs.
+- Finish with one baseline pass per direction, sending for up to 15 seconds or 128 MiB, then draining the queue. The graph shows recent receive rates sampled at roughly half-second intervals, using whole-pass rates for shorter passes.
+- A separate confirmed WebRTC channel coordinates the test. Sender timing ends when the receiver acknowledges all data lanes. Setup, file processing and disk I/O are excluded. Control RTT is the median of five idle ping round trips. Selected candidate types, protocol and ICE RTT depend on browser stats availability. Exports omit SDP, IP addresses and room codes.
+
+For an independent LAN reference, run `iperf3 -s` on the laptop on a trusted private network. Use an iperf3 client on the phone with the laptop's LAN address. Run `iperf3 -c LAPTOP_LAN_IP -t 15` for phone to laptop and repeat with `-R` for laptop to phone. Stop the server after testing. Divide Mbps by 8.388608 for MiB/s. TCP and WebRTC can perform differently, so compare repeated runs under the same conditions.

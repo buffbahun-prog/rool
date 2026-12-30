@@ -1,4 +1,5 @@
 import type { Probe } from "../benchmark/probe";
+import type { Transport } from "../benchmark/transport";
 import { ChannelSender } from "./channel-sender";
 import { createPeerConnection } from "./webrtc";
 import { DataType, FileMetadata, FileTransferState, PeerType, TransferState, WorkerAction, type TransferEvents, type WorkerRequest, type WorkerResponse } from "../types";
@@ -81,7 +82,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
   
   private speedCalc: SpeedCalculator;
 
-  constructor(peerType: PeerType, fileList: FileSystemFileHandle[] | File[], private readonly probe?: Probe) {
+  constructor(peerType: PeerType, fileList: FileSystemFileHandle[] | File[], private readonly probe?: Probe | Transport) {
     super();
 
     this.transferState = TransferState.Start;
@@ -94,7 +95,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
 
     if (this.peerType === PeerType.Sender) {
         // Ordered, reliable delivery keeps a rapid resume behind its pause.
-        this.dataChannel = this.pc.createDataChannel(probe ? "rool-speed-v1" : "fileTransfer-v2");
+        this.dataChannel = this.pc.createDataChannel(probe?.label ?? "fileTransfer-v2");
         this.dataChannel.binaryType = "arraybuffer";
     } else {
         this.dataChannel = null;
@@ -229,9 +230,9 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
     const pc = this.pc;
     if (!channel) throw new Error("Data channel not initialized");
     channel.binaryType = "arraybuffer";
-    if ((channel.label === "rool-speed-v1") !== !!this.probe) {
+    if (this.probe ? channel.label !== this.probe.label : channel.label?.startsWith("rool-")) {
         channel.close();
-        return this.failSend(new Error("Open Speed test on both devices to run a benchmark."));
+        return this.failSend(new Error("Choose the same test on both devices."));
     }
     this.sender = new ChannelSender(channel, this.probe?.sampleQueue.bind(this.probe));
     this.probe?.attach(channel, this.sender);

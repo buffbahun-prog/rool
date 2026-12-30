@@ -54,7 +54,9 @@
         <p>Check file reads, hashing, encryption and storage. Works offline.</p>
         <button class="primary" id="localRun">Test this device</button>
         <h3>Two devices</h3>
-        <p>Compare raw WebRTC with a verified file transfer. The host sends the selected size twice, plus protocol overhead.</p>
+        <label><input type="checkbox" id="networkTest"> Network diagnostics · V2</label>
+        <p id="networkHelp" hidden>Enable on both devices. Three rounds in both directions plus sustained tests. Allow several minutes and up to 1,816 MiB of generated data plus overhead. Uses fixed sizes.</p>
+        <p id="basicHelp">Compare raw WebRTC with a verified file transfer. The host sends the selected size twice, plus protocol overhead.</p>
         <button id="hostRun">Host a test</button>
         <form id="pairTest">
           <input id="benchCode" aria-label="Test room code" placeholder="Room code" required maxlength="5" pattern="[A-Za-z0-9]{5}" autocomplete="off">
@@ -64,6 +66,15 @@
       <div id="benchStatus" role="status"></div>
       <strong id="pairNumber"></strong>
       <button id="confirmTest" hidden>Codes match</button>
+      <div id="telemetry" hidden>
+        <p id="rate"></p>
+        <div id="bars" aria-hidden="true"></div>
+        <p id="pathInfo"></p>
+        <table><caption>Median speed · MiB/s</caption>
+          <thead><tr><th>Setting</th><th>Host → Guest</th><th>Guest → Host</th></tr></thead>
+          <tbody id="matrix"></tbody>
+        </table>
+      </div>
       <dl id="results"></dl>
       <p id="heap"></p>
       <button id="exportTest" hidden>Save JSON</button>
