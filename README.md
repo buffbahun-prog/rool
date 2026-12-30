@@ -75,3 +75,14 @@ Rool starts sending immediately on the original connection. It negotiates three 
 At the end of each file, extra channels acknowledge an ordered marker before the receiver checks for missing chunks. Failed paths drop out. Missing chunks retry on the original connection. After background recovery, the app negotiates fresh paths once pause states are synchronized.
 
 Only normal file transfers use this scheduler. The original speed test retains its single-connection reference, and Network diagnostics still tests fixed configurations. To compare production performance, time the same large file through receiver verification in both directions on the same devices. Parallelism may increase CPU and battery use, and improvements depend on the network.
+
+## Tilt Rally
+
+Open **Tilt Rally** on the laptop or visit `/?rally`. Choose **Solo** for one phone or **Versus** for two. Each paddle has its own five-character code. Open Tilt Rally on each phone and enter the matching code, or use **Copy link** on the laptop and open that invitation on the phone. Keep the codes private. A controller code grants control of one paddle only.
+
+Hold the phone nearly flat with the screen facing up. Tap **Enable tilt** and allow orientation access if prompted. Tilt left or right to move across the court. Use **Recenter** to reset neutral, or use the slider if motion is unavailable. Serve from the laptop once everyone is ready.
+
+- **Solo** controls the bottom paddle. The far wall always returns the ball. Try to beat your best rally before missing a return.
+- **Versus** gives P1 the bottom paddle and P2 the top. Both players tilt in the direction they want the paddle to move on the laptop. The first miss loses. Select **Play again** for a rematch.
+- The laptop simulates the ball and paddles at 120 fixed steps per second. Hits accelerate the ball up to a speed cap. The contact point and paddle movement affect the return angle.
+- Each phone sends a calibrated tilt angle or touch position over a dedicated WebRTC data channel. The existing room service handles pairing. Internet is required to pair, and phone motion access requires a supported browser and secure context. Keep the screens awake. If a controller stops responding the laptop pauses. Return to the controller and resume, or select **New code** or **Replace** to pair just that player again.

@@ -40,7 +40,49 @@
         </button>
       </div>
       <a class="clipLink" href="/?clipboard"><strong>Chat &amp; clipboard</strong> Chat or share text <span aria-hidden="true">↔</span></a>
+      <a class="clipLink" href="/?rally"><strong>Tilt Rally</strong> Play with your phones <span aria-hidden="true">◉</span></a>
       <a class="speedLink" href="/?benchmark">Speed test ↗</a>
+    </section>
+
+    <section id="rally" class="hidden">
+      <div class="rallyNav"><a href="/">← Rool</a><a id="gameExit" href="/?rally" hidden>Exit game</a></div>
+      <div id="gameMenu">
+        <h2>Tilt <em>Rally</em></h2>
+        <p>Use a laptop as the court. Tilt your phone left and right to move your paddle. One miss ends the game.</p>
+        <div class="modeGrid">
+          <button id="solo"><strong>Solo</strong>1 phone · Beat your best rally</button>
+          <button id="versus"><strong>Versus</strong>2 phones · Face a friend</button>
+        </div>
+        <form id="padForm">
+          <label for="padCode">Playing on a phone? Enter your player code.</label>
+          <input id="padCode" class="pin" placeholder="ABCDE" required pattern="[a-zA-Z0-9]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          <button class="primary" id="joinPad">Connect phone</button>
+        </form>
+        <p role="status" id="joinStatus"></p>
+      </div>
+      <div id="court" hidden>
+        <div class="scoreStrip"><h2>Tilt <em>Rally</em></h2><span id="score">Rally 0</span><span id="best">Best 0</span></div>
+        <div id="players"></div>
+        <div class="arena">
+          <canvas id="field" width="1500" height="900" aria-label="Tilt Rally court"></canvas>
+          <div id="gameOverlay">
+            <strong id="call" role="status"></strong>
+            <p id="instructions"></p>
+            <button id="serve" class="primary" hidden>Start</button>
+          </div>
+        </div>
+        <button id="gamePause" hidden>Pause</button>
+      </div>
+      <div id="pad" hidden>
+        <h2 id="playerName"></h2>
+        <p id="padState" role="status">Waiting for the laptop…</p>
+        <div id="gauge" aria-hidden="true"><span></span></div>
+        <p id="motionHelp">Hold the phone nearly flat, screen up. Enable tilt while centered.</p>
+        <button id="tiltOn" class="primary">Enable tilt</button>
+        <label for="touchAxis">Or drag to steer</label>
+        <input id="touchAxis" type="range" min="-100" max="100" value="0">
+        <button id="touchOn">Use touch controls</button>
+      </div>
     </section>
 
     <section id="clipboard" class="hidden">

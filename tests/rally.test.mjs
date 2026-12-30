@@ -1,0 +1,76 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Rally, width, height, half, radius, inset, tilt, roll } from "../public/dist/file-transfer/src/game/engine.js";
+
+test("Solo always returns off the far wall with no phantom player or point", () => {
+    for (const x of [radius, 117, 500, 920, width - radius]) {
+        const game = new Rally(1);
+        Object.assign(game,{x,y:75,vy:-400});
+        for (let n=0; n<32; n++) game.tick([0],true);
+        assert.equal(game.missed,null);
+        assert.equal(game.hits,0);
+        assert.ok(game.y > 48 && game.vy > 0);
+    }
+});
+
+test("solo only ends on a bottom miss and a rematch resets the ball", () => {
+    const game = new Rally(1);
+    game.serve(1);
+    for (let n=0;n<200;n++) game.tick([0],true);
+    assert.equal(game.missed,0);
+    game.serve(-1,true);
+    assert.equal(game.missed,null);
+    assert.equal(game.hits,0);
+    assert.ok(game.vy>0 && game.vx<0);
+    assert.equal(game.y,height/2);
+});
+
+test("Versus detects the losing player and allows both paddles to return the ball", () => {
+    for(const i of [0,1]) {
+        const game = new Rally(2);
+        const side = i===0?1:-1;
+        const face = i===0?height-inset-radius:inset+radius;
+        Object.assign(game,{y:face,vy:side*410,x:545});
+        game.tick([0,0],true);
+        assert.equal(game.hits,1);
+        assert.ok(game.vy*side<0 && game.vx>0);
+        Object.assign(game,{y:face,vy:side*410,x:80});
+        for(let n=0;n<8;n++) game.tick([0,0],true);
+        assert.equal(game.missed,i);
+    }
+});
+
+test("ball edges graze corners, side walls reflect and pause freezes play", () => {
+    const game = new Rally(1);
+    Object.assign(game,{y:height-inset-radius,vy:390,x:500+half+5});
+    game.tick([0],true);
+    assert.equal(game.hits,1);
+    game.x=radius+1;game.vx=-400;
+    game.tick([0],true);
+    assert.ok(game.vx>0 && game.x>=radius);
+    const pos=[game.x,game.y];
+    for(let n=0;n<100;n++) game.tick([1],false);
+    assert.deepEqual([game.x,game.y],pos);
+    assert.ok(game.paddles[0] <= width-half);
+});
+
+test("tilt is centered, bounded, and adapts to screen rotation", () => {
+    assert.equal(tilt(1),0);
+    assert.equal(tilt(-80),-1);
+    assert.equal(tilt(80),1);
+    assert.equal(tilt(NaN),0);
+    assert.ok(Math.abs(roll(0,20,0)-20)<0.001);
+    assert.ok(Math.abs(roll(20,0,90)-20)<0.001);
+    assert.ok(Math.abs(roll(20,0,270)+20)<0.001);
+});
+
+test("long solo rallies accelerate up to the speed cap without ending at the top", () => {
+    const game = new Rally(1);
+    game.serve(1);
+    for(let n=0;n<8000;n++) {
+        game.tick([(game.x-width/2)/(width/2-half)],true);
+        assert.ok(Math.hypot(game.vx,game.vy) <= 950.001);
+    }
+    assert.equal(game.missed,null);
+    assert.ok(game.hits>30);
+});
