@@ -7,7 +7,7 @@ export class ChannelSender {
     private drain?: Promise<void>;
     private readonly stopped = new AbortController();
 
-    constructor(private readonly channel: RTCDataChannel) {
+    constructor(private readonly channel: RTCDataChannel, private readonly observeQueue?: (bytes: number) => void) {
         channel.bufferedAmountLowThreshold = LOW_WATER;
         const stop = () => this.stop();
         channel.addEventListener("closing", stop);
@@ -58,6 +58,7 @@ export class ChannelSender {
             this.checkOpen();
         }
         this.channel.send(data as Uint8Array<ArrayBuffer>);
+        this.observeQueue?.(this.channel.bufferedAmount);
         if (congested) resume?.();
     }
 

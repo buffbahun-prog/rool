@@ -3,8 +3,9 @@ const LOW_WATER = HIGH_WATER / 2;
 const MAX_ATTEMPTS = 20;
 // Each file has its own worker, but all workers share one SCTP send buffer.
 export class ChannelSender {
-    constructor(channel) {
+    constructor(channel, observeQueue) {
         this.channel = channel;
+        this.observeQueue = observeQueue;
         this.stopped = new AbortController();
         channel.bufferedAmountLowThreshold = LOW_WATER;
         const stop = () => this.stop();
@@ -54,6 +55,7 @@ export class ChannelSender {
             this.checkOpen();
         }
         this.channel.send(data);
+        this.observeQueue?.(this.channel.bufferedAmount);
         if (congested)
             resume?.();
     }
