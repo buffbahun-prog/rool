@@ -2,6 +2,16 @@
 
 A single-page file transfer app. Open Rool on both devices, choose **Send files** on one and **Receive files** on the other, then compare the safety codes.
 
+## Shared clipboard
+
+Open **Shared clipboard** on both devices, or use `/?clipboard`. Create a clipboard room on either device and enter the code on the other. Compare the safety numbers before confirming on both screens.
+
+Both devices can send and receive plain text in the same session. Type or use **Paste**, review the draft, then choose **Send to other device**. Delivery means the other page received the text. **Copy** puts the latest received text on that device’s system clipboard. If clipboard permission is unavailable, paste or copy manually in the text boxes.
+
+Messages are limited to 48 KiB of UTF-8 text. They use the paired WebRTC connection with AES-GCM encryption. Rool keeps the draft and latest received text in page memory and does not save clipboard history or upload text to the room service. **Clear this screen** clears only the local page. It leaves the system clipboard and the other device alone.
+
+You can switch apps to copy text. If the connection drops, reopen both pages to reconnect. An unconfirmed send is never retried automatically. **End session** clears the page and tells the connected peer to end too. Reloading or losing the tab requires a new room.
+
 ## Offline use
 
 Visit the app over HTTPS or localhost once and wait for **App available offline**. Use the browser's install option or Add to Home Screen. Installation is optional.

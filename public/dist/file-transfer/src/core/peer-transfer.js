@@ -20,9 +20,10 @@ export class PeerTransfer extends TypedEmitter {
         this.parallel?.stop();
         this.parallel = undefined;
     }
-    constructor(peerType, fileList, probe) {
+    constructor(peerType, fileList, probe, clipboard) {
         super();
         this.probe = probe;
+        this.clipboard = clipboard;
         this.workersFileMap = [];
         this.fileTransferState = new Map();
         this.parallelEnabled = false;
@@ -61,7 +62,7 @@ export class PeerTransfer extends TypedEmitter {
         this.pendingCandidates = [];
         if (this.peerType === PeerType.Sender) {
             // Ordered, reliable delivery keeps a rapid resume behind its pause.
-            this.dataChannel = this.pc.createDataChannel(probe?.label ?? "fileTransfer-v2");
+            this.dataChannel = this.pc.createDataChannel(clipboard?.label ?? probe?.label ?? "fileTransfer-v2");
             this.dataChannel.binaryType = "arraybuffer";
         }
         else {
@@ -124,7 +125,7 @@ export class PeerTransfer extends TypedEmitter {
         this.room = code;
     }
     get active() {
-        return !!this.fileMetadataList && !this.sendFailed;
+        return (!!this.fileMetadataList || !!this.clipboard?.paired) && !this.sendFailed;
     }
     get finished() {
         return this.fileMetadataList?.every(({ fileId }) => this.peerType === PeerType.Sender
@@ -134,6 +135,12 @@ export class PeerTransfer extends TypedEmitter {
         if (this.background === hidden)
             return;
         this.background = hidden;
+        if (this.clipboard) {
+            // Users need to switch apps to copy and paste. Keep a healthy channel.
+            if (!hidden && this.interrupted)
+                this.reconnect();
+            return;
+        }
         if (!this.active || this.finished)
             return;
         if (hidden) {
@@ -171,6 +178,7 @@ export class PeerTransfer extends TypedEmitter {
             return this.failSend(new Error("Room unavailable. Pair the devices again."));
         if (!this.interrupted) {
             this.interrupted = true;
+            this.clipboard?.suspend();
             this.ready = new Promise(resolve => { this.release = resolve; });
             this.onPauseEvent();
         }
@@ -190,9 +198,10 @@ export class PeerTransfer extends TypedEmitter {
         if (!channel)
             throw new Error("Data channel not initialized");
         channel.binaryType = "arraybuffer";
-        if (this.probe ? channel.label !== this.probe.label : channel.label?.startsWith("rool-")) {
+        const expected = this.clipboard?.label ?? this.probe?.label;
+        if (!replacement && (expected ? channel.label !== expected : channel.label?.startsWith("rool-"))) {
             channel.close();
-            return this.failSend(new Error("Choose the same test on both devices."));
+            return this.failSend(new Error("Open the same mode on both devices."));
         }
         this.sender = new ChannelSender(channel, this.probe?.sampleQueue.bind(this.probe));
         this.probe?.attach(channel, this.sender);
@@ -236,8 +245,23 @@ export class PeerTransfer extends TypedEmitter {
                     this.restore(payload);
                 return;
             }
-            if (!this.interrupted)
-                void this.onRecieveData(payload);
+            if (this.interrupted || this.sendFailed)
+                return;
+            if (this.clipboard) {
+                if (payload[0] === DataType.ClipboardEnd) {
+                    return this.failSend(new Error("The other device ended this clipboard session."));
+                }
+                if (payload[0] === DataType.Clipboard) {
+                    this.clipboard.receive(payload.subarray(1)).catch(error => {
+                        if (this.dataChannel === channel)
+                            this.failSend(error);
+                    });
+                    return;
+                }
+                if (payload[0] > DataType.TransferKeyAck)
+                    return;
+            }
+            void this.onRecieveData(payload);
         };
         if (replacement) {
             this.syncTimeout = setTimeout(lost, 10000);
@@ -253,16 +277,16 @@ export class PeerTransfer extends TypedEmitter {
         }
     }
     sendSnapshot() {
-        const flags = this.fileMetadataList.map(({ fileId }) => Number(!!this.localFilePause.get(fileId)));
+        const flags = (this.fileMetadataList ?? []).map(({ fileId }) => Number(!!this.localFilePause.get(fileId)));
         this.dataChannel.send(Uint8Array.of(DataType.ResumeState, Number(this.localTransferPause), ...flags));
     }
     restore(packet) {
-        if (packet.length !== this.fileMetadataList.length + 2)
+        if (packet.length !== (this.fileMetadataList?.length ?? 0) + 2)
             return;
         clearTimeout(this.syncTimeout);
         this.remoteTransferPause = !!packet[1];
         this.emit("transferPause", { by: "remote", paused: this.remoteTransferPause });
-        this.fileMetadataList.forEach(({ fileId }, index) => {
+        this.fileMetadataList?.forEach(({ fileId }, index) => {
             const paused = !!packet[index + 2];
             if (paused !== !!this.remoteFilePause.get(fileId)) {
                 this.remoteFilePause.set(fileId, paused);
@@ -271,6 +295,8 @@ export class PeerTransfer extends TypedEmitter {
             }
         });
         this.interrupted = false;
+        if (this.clipboard)
+            this.activateClipboard();
         if (this.parallelEnabled)
             this.enableParallel();
         this.release?.();
@@ -762,6 +788,10 @@ export class PeerTransfer extends TypedEmitter {
                 break;
             case DataType.TransferKeyAck:
                 this.transferKeyRecievedAck = true;
+                if (this.clipboard) {
+                    this.activateClipboard();
+                    break;
+                }
                 if (this.peerType === PeerType.Sender) {
                     this.onUpdateTransferState(TransferState.FileMetadataSend);
                 }
@@ -930,6 +960,35 @@ export class PeerTransfer extends TypedEmitter {
             throw new Error("Local encryption keys not initialized.");
         this.unwrappedRemoteTransferKey = await unlockTransferKeyWithPrivateKey(payload, this.localEncKeys.privateKey);
         this.onSendData(DataType.TransferKeyAck);
+        if (this.clipboard)
+            this.activateClipboard();
+    }
+    activateClipboard() {
+        if (!this.clipboard || this.sendFailed || !this.dataChannel || !this.localPrivacyConfirmed ||
+            !this.remotePrivacyConfirmed || !this.transferKeyRecievedAck ||
+            !this.unwrappedLocalTransferKey || !this.unwrappedRemoteTransferKey)
+            return;
+        const first = !this.clipboard.paired;
+        this.clipboard.connect(this.dataChannel, this.unwrappedLocalTransferKey, this.unwrappedRemoteTransferKey);
+        if (first)
+            this.emit("clipboardReady", null);
+    }
+    endClipboard() {
+        if (!this.clipboard)
+            return;
+        if (!this.sendFailed && this.dataChannel?.readyState === "open") {
+            try {
+                this.dataChannel.send(Uint8Array.of(DataType.ClipboardEnd));
+            }
+            catch { /* disconnected */ }
+        }
+        this.sendFailed = true;
+        this.clipboard.end();
+        this.recovery?.stop();
+        clearTimeout(this.syncTimeout);
+        this.sender?.stop();
+        this.dataChannel = null;
+        this.pc.close();
     }
     async sendFileListMetadata() {
         const metadataList = [];

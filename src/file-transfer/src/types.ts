@@ -51,6 +51,8 @@ export enum DataType {
   ResumeState = 20,
   Suspend = 21,
   Parallel = 22,
+  Clipboard = 23,
+  ClipboardEnd = 24,
 }
 
 export enum TransferState {
@@ -148,6 +150,7 @@ export interface FileTransferState {
 }
 
 export interface TransferEvents {
+  clipboardReady: null;
   recovery: { status: string };
   stateChange: {
     state: TransferState | RecieveState;

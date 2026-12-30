@@ -49,6 +49,8 @@ export var DataType;
     DataType[DataType["ResumeState"] = 20] = "ResumeState";
     DataType[DataType["Suspend"] = 21] = "Suspend";
     DataType[DataType["Parallel"] = 22] = "Parallel";
+    DataType[DataType["Clipboard"] = 23] = "Clipboard";
+    DataType[DataType["ClipboardEnd"] = 24] = "ClipboardEnd";
 })(DataType || (DataType = {}));
 export var TransferState;
 (function (TransferState) {
