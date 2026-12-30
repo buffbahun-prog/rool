@@ -14,8 +14,7 @@ export class RecieverWS extends TypedEmitter {
             if (this.roomConnectWS)
                 return;
             this.emit("roomJoining", null);
-            //   this.roomConnectWS = await this.createWebSocket(`ws://localhost:8787/room/${this.roomCode}`);
-            this.roomConnectWS = await this.createWebSocket(`wss://rool.buffbahun.workers.dev/room/${this.roomCode}`);
+            this.roomConnectWS = await this.createWebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/room/${this.roomCode}`);
             this.emit("roomJoin", { code: roomCode });
             this.roomConnectWS.onmessage = (msg) => {
                 const serverMsgStr = msg.data;
@@ -31,6 +30,10 @@ export class RecieverWS extends TypedEmitter {
         catch (err) {
             this.emit("error", err);
         }
+    }
+    close() {
+        this.roomConnectWS?.close();
+        this.roomConnectWS = null;
     }
     async createWebSocket(url) {
         const ws = new WebSocket(url);

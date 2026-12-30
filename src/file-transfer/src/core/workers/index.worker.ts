@@ -1,6 +1,6 @@
 import { decryptData, encryptData } from "../../crypto/encrypt-decrypt";
 import { FileMetadata, WorkerAction, WorkerRequest, WorkerResponse, type ChunkPayload, type SenderFileRecord } from "../../types";
-import { createChunkBitmap, getMissingChunks, isBitmapComplete, isChunkReceived, setChunkReceived } from "../../utils/convert";
+import { createChunkBitmap, getMissingChunks, isChunkReceived, setChunkReceived } from "../../utils/convert";
 import { SHA256 } from "../../utils/hasher";
 import { encodeChunksBitmap } from "../peer-transfer";
 import { decodeChunkPayload, encodeChunkPayload} from "../transfer";
@@ -194,7 +194,6 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
             if (payload.fileId !== fileMetadata.fileId) throw new Error(`worker: no worker with fileId: ${payload.fileId} found`);
             if (!isPaused) return;
             isPaused = false;
-            isBackpressurePaused = false;
             if (!isPaused && !isBackpressurePaused) {
                 if (resumeResolveer) {
                     resumeResolveer();
@@ -241,6 +240,9 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
         try {
             if (!fileWritable) throw new Error("worker: file writable not initialized.");
             if (payload.fileId !== fileWritable.metadata.fileId) throw new Error("worker: file with id " + payload.fileId + " not initialized.");
+            // Wait for writes already dispatched on this ordered channel before
+            // reporting gaps, including chunks received immediately before pause.
+            if (writing.size) await new Promise<void>(resolve => drained.add(resolve));
             const bitMap = fileWritable.chunksBitMap;
             const totalChunks = fileWritable.metadata.totalChunks;
             const packet = encodeChunksBitmap(fileWritable.metadata.fileId, totalChunks, bitMap).buffer as ArrayBuffer;
@@ -268,7 +270,8 @@ self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
             if (!fileMetadata) throw new Error("worker: file meta not initialized.");
             if (payload.fileId !== fileMetadata.fileId) return;
             fileMetadata.retryBitmap = new Uint8Array(payload.bitmap);
-            fileMetadata.lastChunkIdForRetryBitmap = Math.max(...getMissingChunks(fileMetadata.retryBitmap, fileMetadata.totalChunks));
+            const missing = getMissingChunks(fileMetadata.retryBitmap, fileMetadata.totalChunks);
+            fileMetadata.lastChunkIdForRetryBitmap = missing.at(-1);
 
             const response: WorkerResponse = {
                 action: action,
@@ -375,6 +378,7 @@ async function fillChunkQueue(fileId: number, chunkId: number) {
                     queueHaveChunkResolver = null;
                 }
             }
+            if (chunkId === fileMetadata.lastChunkIdForRetryBitmap) break;
             chunkId++;
         }
     } catch(e: any) {
@@ -395,8 +399,9 @@ async function popChunkQueue() {
         while (isQueueFillRunning || (bufferQueue.writer - bufferQueue.reader) > 0) {
             if (!isQueuePopRunning) return;
 
-            await waitForResume();
             await waitForQueueHaveChunk();
+            // Pause can arrive while the queue is empty.
+            await waitForResume();
 
             const resultPayload = bufferQueue.response[bufferQueue.reader % MAX_QUEUE];
             bufferQueue.reader = bufferQueue.reader + 1;
@@ -514,6 +519,10 @@ async function initFileWritabe(metadata: FileMetadata, chunkSize: number) {
     self.postMessage({action: WorkerAction.InitWritable, status: 'SUCCESS', result: {fileId: metadata.fileId}});
 }
 
+// A pending write is not a receipt. Retries can race decryption, especially
+// just after reconnecting. Only advertise bytes committed to the writable.
+const writing = new Set<number>();
+const drained = new Set<() => void>();
 async function decodeDecryptAndWriteToDisk(packet: ArrayBuffer): Promise<void> {
   let chunkId: null | number = null;
   try {
@@ -549,12 +558,9 @@ async function decodeDecryptAndWriteToDisk(packet: ArrayBuffer): Promise<void> {
         return;
     }
 
-    setChunkReceived(
-        fileWritable.chunksBitMap,
-        chunkPayload.chunkId
-    );
-
+    if (writing.has(chunkPayload.chunkId)) return;
     chunkId = chunkPayload.chunkId;
+    writing.add(chunkId);
 
     const decryptedChunk = await decryptData(
         chunkPayload.ciphertext,
@@ -570,9 +576,10 @@ async function decodeDecryptAndWriteToDisk(packet: ArrayBuffer): Promise<void> {
         data: decryptedChunk as BufferSource,
     });
 
+    setChunkReceived(fileWritable.chunksBitMap, chunkId);
     fileWritable.bytesWritten += decryptedChunk.length;
 
-    if (Math.ceil(fileWritable.bytesWritten / fileWritable.chunkSize) % Math.floor(fileWritable.metadata.totalChunks / 100) === 0 || fileWritable.bytesWritten >= fileWritable.metadata.fileSize) {
+    if (Math.ceil(fileWritable.bytesWritten / fileWritable.chunkSize) % Math.max(1, Math.floor(fileWritable.metadata.totalChunks / 100)) === 0 || fileWritable.bytesWritten >= fileWritable.metadata.fileSize) {
         self.postMessage({
             action: WorkerAction.SetIncomingChunk,
             status: "SUCCESS",
@@ -584,11 +591,7 @@ async function decodeDecryptAndWriteToDisk(packet: ArrayBuffer): Promise<void> {
         });
     }
 
-    if (
-        isBitmapComplete(
-            fileWritable.chunksBitMap
-        )
-    ) {
+    if (fileWritable.bytesWritten === fileWritable.metadata.fileSize) {
         fileWritable.writable.close().then(async () => {
             const file = await fileWritable!.fileHandle.getFile();
             createHash(file, fileWritable!.metadata.fileId);
@@ -596,12 +599,11 @@ async function decodeDecryptAndWriteToDisk(packet: ArrayBuffer): Promise<void> {
     }
   } catch (err: any) {
     console.error("error", err);
-    if (fileWritable && chunkId !== null) {
-        setChunkReceived(
-            fileWritable.chunksBitMap,
-            chunkId,
-            true
-        );
+  } finally {
+    if (chunkId !== null) writing.delete(chunkId);
+    if (!writing.size) {
+        for (const resolve of drained) resolve();
+        drained.clear();
     }
   }
 }

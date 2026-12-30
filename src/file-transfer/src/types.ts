@@ -48,6 +48,8 @@ export enum DataType {
   TransferPauseAck = 17,
   FilePause = 18,
   FilePauseAck = 19,
+  ResumeState = 20,
+  Suspend = 21,
 }
 
 export enum TransferState {
@@ -145,6 +147,7 @@ export interface FileTransferState {
 }
 
 export interface TransferEvents {
+  recovery: { status: string };
   stateChange: {
     state: TransferState | RecieveState;
   };

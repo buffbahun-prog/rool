@@ -16,14 +16,13 @@ export class RecieverWS extends TypedEmitter<WSEvents> {
       if (!roomCode) throw new Error("Room code is empty");
 
       this.roomCode =  roomCode;
-      
+
       if (this.roomConnectWS) return;
 
       this.emit("roomJoining", null);
-    //   this.roomConnectWS = await this.createWebSocket(`ws://localhost:8787/room/${this.roomCode}`);
-      this.roomConnectWS = await this.createWebSocket(`wss://rool.buffbahun.workers.dev/room/${this.roomCode}`);
+      this.roomConnectWS = await this.createWebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/room/${this.roomCode}`);
       this.emit("roomJoin", {code: roomCode});
-        
+
       this.roomConnectWS.onmessage = (msg: MessageEvent<string>) => {
         const serverMsgStr = msg.data
         console.log(msg, msg.data, "msg data");
@@ -38,6 +37,11 @@ export class RecieverWS extends TypedEmitter<WSEvents> {
     } catch (err) {
       this.emit("error", err as Error);
     }
+  }
+
+  close() {
+    this.roomConnectWS?.close();
+    this.roomConnectWS = null;
   }
 
   private async createWebSocket(url: string): Promise<WebSocket> {

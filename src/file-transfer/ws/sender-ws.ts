@@ -5,9 +5,6 @@ export class SenderWS extends TypedEmitter<WSEvents> {
   private roomConnectWS: WebSocket | null;
   private roomCode: string | null;
 
-  private offer: string | null = null;
-  private candidates: string[] = [];
-
   constructor() {
     super();
     this.roomConnectWS = null;
@@ -16,8 +13,7 @@ export class SenderWS extends TypedEmitter<WSEvents> {
 
   async init() {
     try {
-      const res = await fetch("https://rool.buffbahun.workers.dev/api/create");
-    //   const res = await fetch("http://localhost:8787/api/create");
+      const res = await fetch("/api/create");
       const data: {code: string} = await res.json();
 
       this.roomCode =  data.code;
@@ -26,11 +22,10 @@ export class SenderWS extends TypedEmitter<WSEvents> {
       if (this.roomConnectWS) return;
 
       this.emit("roomJoining", null);
-      this.roomConnectWS = await this.createWebSocket(`wss://rool.buffbahun.workers.dev/room/${this.roomCode}`);
-    //   this.roomConnectWS = await this.createWebSocket(`ws://localhost:8787/room/${this.roomCode}`);
+      this.roomConnectWS = await this.createWebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/room/${this.roomCode}`);
 
       this.emit("roomJoin", {code: data.code});
-        
+
       this.roomConnectWS.onmessage = (msg: MessageEvent<string>) => {
         const serverMsgStr = msg.data
         if (!serverMsgStr) {
@@ -47,6 +42,11 @@ export class SenderWS extends TypedEmitter<WSEvents> {
     }
   }
 
+  close() {
+    this.roomConnectWS?.close();
+    this.roomConnectWS = null;
+  }
+
   private async createWebSocket(url: string): Promise<WebSocket> {
     const ws = new WebSocket(url);
 
@@ -56,20 +56,6 @@ export class SenderWS extends TypedEmitter<WSEvents> {
             ws.close();
             reject(new Error("Connection failed"))
         }, { once: true });
-        ws.addEventListener("close", async (evt) => {
-            this.roomConnectWS = await this.createWebSocket(`wss://rool.buffbahun.workers.dev/room/${this.roomCode}`);
-            this.roomConnectWS.onmessage = (msg: MessageEvent<string>) => {
-        const serverMsgStr = msg.data
-        if (!serverMsgStr) {
-            this.emit("error", new Error("Response from server is empty"));
-            return;
-        }
-        const serverMsg: WSMessageEvent = JSON.parse(serverMsgStr);
-        this.onMessageRecieved(serverMsg);
-      };
-            if (this.offer) this.sendOffer(this.offer);
-            this.candidates.forEach(cd => this.sendSenderCandidates(cd));
-        })
     });
 
     return ws;
@@ -131,12 +117,10 @@ export class SenderWS extends TypedEmitter<WSEvents> {
   }
 
   sendSenderCandidates(candidates: string) {
-    this.candidates.push(candidates);
     this.sendToServer(WSMessageType.senderCandidates, candidates);
   }
 
   sendOffer(offer: string) {
-    this.offer = offer;
     this.sendToServer(WSMessageType.Offer, offer);
   }
 }
