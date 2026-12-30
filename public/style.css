@@ -185,3 +185,17 @@ li { background: var(--panel); border-radius: 6px; padding: 12px; margin-bottom:
   #network { letter-spacing: 0; font-size: .73rem }
   header { flex-wrap: wrap }
 }
+
+.speedLink { display: block; width: fit-content; margin: 14px auto; color: var(--paper); text-underline-offset: 4px; text-decoration-color: var(--red) }
+#bench { text-align: left }
+#bench .speedLink { margin: 0 0 22px }
+#bench h3 { margin: 24px 0 0; padding-top: 14px; border-top: 1px solid var(--line) }
+#bench p { margin: 8px 0 16px }
+#bench select, #benchCode { background: var(--panel); color: var(--paper); font: inherit; padding: 10px; border: 1px solid var(--line); border-radius: 6px }
+#pairTest { display: flex; gap: 8px; margin: 14px 0 }
+#benchCode { width: 9em; min-width: 0; text-transform: uppercase }
+#pairNumber { display: block; color: var(--red); font: bold 1.8rem monospace; overflow-wrap: anywhere; margin: 12px 0 }
+#results { display: grid; grid-template-columns: 1fr auto; font-variant-numeric: tabular-nums }
+#results > * { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--line) }
+#results dd { text-align: right; color: var(--red); font-weight: bold }
+#results small { display: block; color: var(--muted); font-weight: normal }

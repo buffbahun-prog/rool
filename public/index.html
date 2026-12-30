@@ -12,7 +12,7 @@
   <link rel="apple-touch-icon" href="/assets/apple-touch.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
-  <script type="module" src="/dist/file-transfer/src/index.js"></script>
+  <script type="module" src="/dist/file-transfer/src/entry.js"></script>
 </head>
 <body>
   <header>
@@ -39,6 +39,35 @@
           <strong>Receive files</strong><span>Enter a room code</span>
         </button>
       </div>
+      <a class="speedLink" href="/?benchmark">Speed test ↗</a>
+    </section>
+
+    <section id="bench" class="hidden">
+      <a class="speedLink" href="/">← File transfer</a>
+      <h2>Speed test</h2>
+      <div id="setup">
+        <p>Use generated data only. Keep this screen open throughout the test.</p>
+        <label>Sample size
+          <select id="sampleSize"><option>8</option><option selected>32</option><option>64</option></select> MiB
+        </label>
+        <h3>This device</h3>
+        <p>Check file reads, hashing, encryption and storage. Works offline.</p>
+        <button class="primary" id="localRun">Test this device</button>
+        <h3>Two devices</h3>
+        <p>Compare raw WebRTC with a verified file transfer. The host sends the selected size twice, plus protocol overhead.</p>
+        <button id="hostRun">Host a test</button>
+        <form id="pairTest">
+          <input id="benchCode" aria-label="Test room code" placeholder="Room code" required maxlength="5" pattern="[A-Za-z0-9]{5}" autocomplete="off">
+          <button id="joinRun">Join test</button>
+        </form>
+      </div>
+      <div id="benchStatus" role="status"></div>
+      <strong id="pairNumber"></strong>
+      <button id="confirmTest" hidden>Codes match</button>
+      <dl id="results"></dl>
+      <p id="heap"></p>
+      <button id="exportTest" hidden>Save JSON</button>
+      <button id="resetTest" hidden>Cancel</button>
     </section>
 
     <section id="localCardFileUpload" class="hidden">

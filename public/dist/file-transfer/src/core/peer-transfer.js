@@ -8,8 +8,9 @@ import { SpeedCalculator } from "./speedCalculator.js";
 import { createSignature, decryptData, encryptData, exportPublicKeyToBinary, generateEncryptionKeyPair, generateSafetyNumber, generateSigningKeyPair, generateTemporaryTransferKey, importEncryptionPublicKey, importSigningPublicKey, lockTransferKeyWithRemotePublicKey, unlockTransferKeyWithPrivateKey, verifySignature } from "../crypto/encrypt-decrypt.js";
 import { Recovery } from "./recovery.js";
 export class PeerTransfer extends TypedEmitter {
-    constructor(peerType, fileList) {
+    constructor(peerType, fileList, probe) {
         super();
+        this.probe = probe;
         this.workersFileMap = [];
         this.fileTransferState = new Map();
         this.sendFailed = false;
@@ -47,7 +48,7 @@ export class PeerTransfer extends TypedEmitter {
         this.pendingCandidates = [];
         if (this.peerType === PeerType.Sender) {
             // Ordered, reliable delivery keeps a rapid resume behind its pause.
-            this.dataChannel = this.pc.createDataChannel("fileTransfer-v2");
+            this.dataChannel = this.pc.createDataChannel(probe ? "rool-speed-v1" : "fileTransfer-v2");
             this.dataChannel.binaryType = "arraybuffer";
         }
         else {
@@ -175,9 +176,18 @@ export class PeerTransfer extends TypedEmitter {
         if (!channel)
             throw new Error("Data channel not initialized");
         channel.binaryType = "arraybuffer";
-        this.sender = new ChannelSender(channel);
+        if ((channel.label === "rool-speed-v1") !== !!this.probe) {
+            channel.close();
+            return this.failSend(new Error("Open Speed test on both devices to run a benchmark."));
+        }
+        this.sender = new ChannelSender(channel, this.probe?.sampleQueue.bind(this.probe));
+        this.probe?.attach(channel, this.sender);
         const lost = () => {
-            if (channel !== this.dataChannel || this.finished)
+            if (channel !== this.dataChannel)
+                return;
+            if (this.probe)
+                return this.failSend(new Error("Speed test disconnected. Start a new test on both devices."));
+            if (this.finished)
                 return;
             if (this.active)
                 this.interrupt();
@@ -194,6 +204,17 @@ export class PeerTransfer extends TypedEmitter {
             if (channel !== this.dataChannel || !(event.data instanceof ArrayBuffer))
                 return;
             const payload = new Uint8Array(event.data);
+            if (this.probe && payload[0] >= 240) {
+                if (!this.localPrivacyConfirmed || !this.remotePrivacyConfirmed)
+                    return this.failSend(new Error("Unconfirmed benchmark"));
+                try {
+                    this.probe.receive(payload);
+                }
+                catch (error) {
+                    this.failSend(error);
+                }
+                return;
+            }
             if (payload[0] === DataType.Suspend)
                 return lost();
             if (payload[0] === DataType.ResumeState) {
@@ -488,7 +509,7 @@ export class PeerTransfer extends TypedEmitter {
                                         isValid: isValid
                                     });
                                 }
-                                if (isValid) {
+                                if (isValid && !this.probe) {
                                     const getFileDwnldReq = {
                                         action: WorkerAction.GetFileDownload,
                                         payload: {
@@ -538,13 +559,19 @@ export class PeerTransfer extends TypedEmitter {
                         break;
                 }
                 if (error) {
+                    if (this.probe)
+                        this.failSend(error);
                     console.log("worker errors", error);
                 }
             });
             worker.addEventListener("error", (evt) => {
+                if (this.probe)
+                    this.failSend(new Error("Transfer worker failed"));
                 console.error("worker error", evt.error);
             });
             worker.addEventListener("messageerror", (evt) => {
+                if (this.probe)
+                    this.failSend(new Error("Worker message failed"));
                 console.error("worker message error", evt);
             });
             const localTransferKeyReq = {
@@ -611,7 +638,11 @@ export class PeerTransfer extends TypedEmitter {
                 this.onSendData(DataType.TransferKey);
                 break;
             case TransferState.FileMetadataSend:
-                this.onSendData(DataType.FileListMetadata);
+                if (this.probe) {
+                    void this.probe.sendRaw(() => this.onSendData(DataType.FileListMetadata), this.pc.sctp?.maxMessageSize).catch(error => this.failSend(error));
+                }
+                else
+                    this.onSendData(DataType.FileListMetadata);
                 break;
             case TransferState.FileTrasnferStart:
                 if (!this.fileMetadataList || this.fileMetadataList.length <= 0)
@@ -709,7 +740,7 @@ export class PeerTransfer extends TypedEmitter {
                 }
                 break;
             case DataType.FileListMetadata:
-                this.onFileListMetadataRecieve(data);
+                this.onFileListMetadataRecieve(data).catch(error => this.failSend(error));
                 break;
             case DataType.FileListMetadataAck:
                 this.fileMetadataRecievedAck = true;
@@ -893,6 +924,9 @@ export class PeerTransfer extends TypedEmitter {
             return;
         this.loadingMetadata = true;
         const metadataList = await verifyDecryptAndDecodeFileMetadata(payload, this.remoteSigPublicKey, this.unwrappedRemoteTransferKey);
+        if (this.sendFailed)
+            return;
+        this.probe?.validate(metadataList);
         this.fileMetadataList = metadataList;
         this.onUpdateTransferState(TransferState.FileTrasnferStart);
     }
@@ -926,7 +960,7 @@ export class PeerTransfer extends TypedEmitter {
                     fileId: fileId,
                     isValid: isValid
                 });
-                if (isValid) {
+                if (isValid && !this.probe) {
                     const getFileDwnldReq = {
                         action: WorkerAction.GetFileDownload,
                         payload: {
@@ -946,6 +980,16 @@ export class PeerTransfer extends TypedEmitter {
             ackPacket[1] = outFileId;
             await this.sendWithBackPressure(ackPacket);
         }
+    }
+    stopBenchmark() {
+        if (!this.probe)
+            return;
+        this.sendFailed = true;
+        this.sender?.stop();
+        for (const { worker } of this.workersFileMap)
+            worker.terminate();
+        this.dataChannel = null;
+        this.pc.close();
     }
     failSend(error) {
         if (this.sendFailed)
