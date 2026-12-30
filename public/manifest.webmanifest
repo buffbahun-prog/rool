@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "Rool File Transfer",
+  "name": "Rool",
   "short_name": "Rool",
-  "description": "Send and receive files directly between devices.",
+  "description": "Share files, chat and play across devices.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

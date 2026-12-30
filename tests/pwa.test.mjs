@@ -65,7 +65,7 @@ test("offline install contains the complete app, including icons and worker modu
 
 test("room links resolve to the cached root without caching the room code", async () => {
   const {dispatch} = worker();
-  for (const path of ["/", "/?roomCode=AB23C", "/file-transfer/?roomCode=AB23C"]) {
+  for (const path of ["/", "/?roomCode=AB23C", "/file-transfer/?roomCode=AB23C", "/?games", "/?rally&pad=AB23C", "/?clipboard&roomCode=AB23C", "/?benchmark"]) {
     assert.equal(await dispatch("fetch", {url: origin + path, method: "GET", mode: "navigate"}), "/");
   }
 });

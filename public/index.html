@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#0e0e12">
-  <meta name="description" content="Send files directly between devices with Rool. Pair with a five-character code and verify the connection before transferring.">
-  <title>Rool · File transfer</title>
+  <meta name="description" content="Share files, chat and play across devices with Rool.">
+  <title>Rool · Files</title>
   <link rel="icon" href="/assets/favicon.png" sizes="32x32">
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
   <link rel="preload" as="font" href="/assets/anton.woff2" type="font/woff2" crossorigin>
@@ -17,6 +17,11 @@
 <body>
   <header>
     <div class="brand"><img src="/assets/icon.svg" width="42" height="42" alt="">Rool</div>
+    <nav aria-label="Main">
+      <a href="/" id="navFiles"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6q0-2 2-2h6l2 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2zM3 10h18"/></svg>Files</a>
+      <a href="/?clipboard" id="navChat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v13H10l-6 4v-4H3zM8 10h8"/></svg>Chat</a>
+      <a href="/?games" id="navGames"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10q3 0 4 5l1 7q-1 4-6-2H8q-5 6-6 2l1-7q1-5 4-5zM6 11h5m-2.5-2.5v5M15 12h.1m2-2h.1"/></svg>Games</a>
+    </nav>
     <span id="network" role="status"></span>
     <button id="install" hidden>Install app</button>
   </header>
@@ -26,39 +31,53 @@
       <div class="city">
         <div class="hero">
           <h1>File<br>transfer<span>.</span></h1>
-          <p>Device to device.<br>No cloud storage.</p>
+          <p>Direct between devices.<br>No cloud storage.</p>
         </div>
       </div>
       <div class="actions">
         <button id="sendFileLocal">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>
-          <strong>Send files</strong><span>Choose files to share</span>
+          <strong>Send files</strong><span>Choose files or drop them here</span>
         </button>
         <button id="recieveFileLocal">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-6-6 6 6 6-6M4 15v5h16v-5"/></svg>
-          <strong>Receive files</strong><span>Enter a room code</span>
+          <strong>Receive files</strong><span>Enter a code or paste a link</span>
         </button>
       </div>
-      <a class="clipLink" href="/?clipboard"><strong>Chat &amp; clipboard</strong> Chat or share text <span aria-hidden="true">↔</span></a>
-      <a class="clipLink" href="/?rally"><strong>Tilt Rally</strong> Play with your phones <span aria-hidden="true">◉</span></a>
-      <a class="speedLink" href="/?benchmark">Speed test ↗</a>
     </section>
 
     <section id="rally" class="hidden">
-      <div class="rallyNav"><a href="/">← Rool</a><a id="gameExit" href="/?rally" hidden>Exit game</a></div>
+      <div class="rallyNav"><a id="gameExit" href="/?games" hidden>← Exit to games</a></div>
       <div id="gameMenu">
-        <h2>Tilt <em>Rally</em></h2>
-        <p>Use a laptop as the court. Tilt your phone left and right to move your paddle. One miss ends the game.</p>
-        <div class="modeGrid">
-          <button id="solo"><strong>Solo</strong>1 phone · Beat your best rally</button>
-          <button id="versus"><strong>Versus</strong>2 phones · Face a friend</button>
-        </div>
-        <form id="padForm">
-          <label for="padCode">Playing on a phone? Enter your player code.</label>
-          <input id="padCode" class="pin" placeholder="ABCDE" required pattern="[a-zA-Z0-9]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <button class="primary" id="joinPad">Connect phone</button>
-        </form>
-        <p role="status" id="joinStatus"></p>
+        <h1>Games<span>.</span></h1>
+        <article class="gameCard">
+          <div class="gamePoster">
+            <svg viewBox="0 0 400 300" aria-hidden="true">
+              <path stroke="#fff5" stroke-dasharray="9 8" d="M0 150h400"/>
+              <circle cx="200" cy="150" r="55" stroke="#fff4" fill="none"/>
+              <rect x="75" y="37" width="122" height="13" rx="6" fill="#5fddff"/>
+              <rect x="199" y="250" width="122" height="13" rx="6" fill="#ff513b"/>
+              <path d="M138 52 259 240" stroke="#fff6b0" stroke-opacity=".42" stroke-dasharray="6 10" stroke-width="3"/>
+              <circle cx="223" cy="184" r="11" fill="#fff6b0"/>
+            </svg>
+          </div>
+          <div class="gameOptions">
+            <h2>Tilt <em>Rally</em></h2>
+            <p>Play on a laptop. Tilt a phone to move each paddle. One miss ends the round.</p>
+            <div class="modeGrid">
+              <button id="solo"><strong>Solo</strong>1 phone · Against the wall</button>
+              <button id="versus"><strong>Versus</strong>2 phones · Head to head</button>
+            </div>
+            <form id="padForm" class="joinBox">
+              <label for="padCode">On your phone? Enter a player code or link.</label>
+              <div class="codeRow">
+                <input id="padCode" class="pin" placeholder="ABCDE" required pattern="[a-zA-Z0-9]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                <button class="primary" id="joinPad">Connect</button>
+              </div>
+              <p role="status" id="joinStatus"></p>
+            </form>
+          </div>
+        </article>
       </div>
       <div id="court" hidden>
         <div class="scoreStrip"><h2>Tilt <em>Rally</em></h2><span id="score">Rally 0</span><span id="best">Best 0</span></div>
@@ -77,26 +96,37 @@
         <h2 id="playerName"></h2>
         <p id="padState" role="status">Waiting for the laptop…</p>
         <div id="gauge" aria-hidden="true"><span></span></div>
-        <p id="motionHelp">Hold the phone nearly flat, screen up. Enable tilt while centered.</p>
+        <p id="motionHelp">Hold your phone flat, screen up, then enable tilt.</p>
         <button id="tiltOn" class="primary">Enable tilt</button>
-        <label for="touchAxis">Or drag to steer</label>
-        <input id="touchAxis" type="range" min="-100" max="100" value="0">
-        <button id="touchOn">Use touch controls</button>
+        <button id="touchOn">Use touch instead</button>
+        <input id="touchAxis" type="range" aria-label="Steer paddle" min="-100" max="100" value="0" hidden>
       </div>
     </section>
 
     <section id="clipboard" class="hidden">
-      <a id="clipBack" class="speedLink" href="/">← File transfer</a>
-      <h2>Chat &amp; clipboard</h2>
       <div id="clipSetup">
-        <p>Open Chat &amp; clipboard on both devices. Create a room and share its link, or join with a code.</p>
-        <button id="clipHost" class="primary">Create chat room</button>
-        <form id="clipForm">
-          <label for="clipCode">Already have a code?</label>
-          <input class="pin" id="clipCode" placeholder="ABCDE" required pattern="[a-zA-Z0-9]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <button id="clipJoin">Join chat room</button>
-        </form>
+        <div class="city">
+          <div class="hero">
+            <h1>Private<br>chat<span>.</span></h1>
+            <p>Send messages or copy text<br>between two devices.</p>
+          </div>
+        </div>
+        <div class="pairGrid">
+          <div id="startChat">
+            <button id="clipHost" class="primary">Start a chat</button>
+            <p>Invite one person with a link or code.</p>
+          </div>
+          <form id="clipForm" class="joinBox">
+            <label for="clipCode">Join with a chat code or link</label>
+            <div class="codeRow">
+              <input class="pin" id="clipCode" placeholder="ABCDE" required pattern="[a-zA-Z0-9]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+              <button id="clipJoin">Join chat</button>
+            </div>
+          </form>
+        </div>
+        <p class="fine">Encrypted · Messages disappear when you leave.</p>
       </div>
+      <h2 id="chatStep" hidden>Invite someone</h2>
       <p id="clipStatus" role="status"></p>
       <output id="clipNumber" hidden></output>
       <div id="chatInvite" hidden>
@@ -105,7 +135,7 @@
         <input id="manualInvite" readonly hidden aria-label="Chat invitation link">
         <p id="inviteNotice" role="status"></p>
       </div>
-      <button id="clipConfirm" class="primary" hidden>Safety codes match</button>
+      <button id="clipConfirm" class="primary" hidden>Codes match</button>
       <div id="clipBoard" hidden>
         <div class="chatHead">
           <img src="/assets/icon.svg" width="36" height="36" alt="">
@@ -127,37 +157,45 @@
           <div id="clipSent" role="status"></div>
           <div class="composer">
             <button id="clipPaste" title="Paste from clipboard">Paste</button>
-            <textarea id="clipDraft" rows="1" dir="auto" aria-label="Message" placeholder="Message" autocomplete="off" spellcheck="false"></textarea>
+            <textarea id="clipDraft" rows="1" dir="auto" aria-label="Message" placeholder="Type or paste text" autocomplete="off" spellcheck="false"></textarea>
             <button id="clipSend" disabled aria-label="Send message" title="Send message">
               <svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
             </button>
           </div>
         </div>
       </div>
-      <button id="clipEnd" hidden>End session</button>
-      <p>Two devices · Encrypted · 48 KiB per message. Messages disappear when the session ends.</p>
+      <button id="clipEnd" hidden>Cancel</button>
+
     </section>
 
     <section id="bench" class="hidden">
-      <a class="speedLink" href="/">← File transfer</a>
       <h2>Speed test</h2>
       <div id="setup">
-        <p>Use generated data only. Keep this screen open throughout the test.</p>
-        <label>Sample size
+        <p>Tests use generated data. Keep this screen open.</p>
+        <label for="testMode">Test</label>
+        <select id="testMode">
+          <option value="local">This device</option>
+          <option value="pair">File transfer</option>
+          <option value="network">Network diagnostics</option>
+        </select>
+        <p id="localHelp">Check reading, encryption and storage. Works offline.</p>
+        <p id="basicHelp" hidden>Compare a direct connection with a verified file transfer. The host sends the sample twice, plus overhead.</p>
+        <p id="networkHelp" hidden>Compare connection settings in both directions. Allow several minutes and up to 1,816 MiB plus overhead. Use unmetered Wi-Fi.</p>
+        <label id="sizeLabel">Sample size
           <select id="sampleSize"><option>8</option><option selected>32</option><option>64</option></select> MiB
         </label>
-        <h3>This device</h3>
-        <p>Check file reads, hashing, encryption and storage. Works offline.</p>
-        <button class="primary" id="localRun">Test this device</button>
-        <h3>Two devices</h3>
-        <label><input type="checkbox" id="networkTest"> Network diagnostics · V2</label>
-        <p id="networkHelp" hidden>Enable on both devices. Three rounds in both directions plus sustained tests. Allow several minutes and up to 1,816 MiB of generated data plus overhead. Uses fixed sizes.</p>
-        <p id="basicHelp">Compare raw WebRTC with a verified file transfer. The host sends the selected size twice, plus protocol overhead.</p>
-        <button id="hostRun">Host a test</button>
-        <form id="pairTest">
-          <input id="benchCode" aria-label="Test room code" placeholder="Room code" required maxlength="5" pattern="[A-Za-z0-9]{5}" autocomplete="off">
-          <button id="joinRun">Join test</button>
-        </form>
+        <button class="primary" id="localRun">Run test</button>
+        <div id="pairedTest" hidden>
+          <p>Choose the same test on both devices.</p>
+          <button id="hostRun" class="primary">Create test room</button>
+          <form id="pairTest" class="joinBox">
+            <label for="benchCode">Have a test code?</label>
+            <div class="codeRow">
+              <input id="benchCode" class="pin" placeholder="ABCDE" required maxlength="5" pattern="[A-Za-z0-9]{5}" autocomplete="off">
+              <button id="joinRun">Join test</button>
+            </div>
+          </form>
+        </div>
       </div>
       <div id="benchStatus" role="status"></div>
       <strong id="pairNumber"></strong>
@@ -173,7 +211,7 @@
       </div>
       <dl id="results"></dl>
       <p id="heap"></p>
-      <button id="exportTest" hidden>Save JSON</button>
+      <button id="exportTest" hidden>Export results (.json)</button>
       <button id="resetTest" hidden>Cancel</button>
     </section>
 
@@ -190,61 +228,65 @@
         <span id="totalVolSummary"></span>
       </div>
       <ul id="localFileList"></ul>
-      <button id="localFileUploadNextBtn" class="primary">Continue to pairing →</button>
+      <button id="localFileUploadNextBtn" class="primary">Create link and code</button>
     </section>
 
     <section id="qrExchangeCard" class="hidden">
       <button id="qrExchangeBackBtn" class="back">← Back</button>
       <div id="showQrCard" class="hidden">
-        <h2>Connect devices</h2>
-        <p>Create a room, then share the code with the receiver.</p>
+        <h2>Share files</h2>
+        <p>On the other device, open the link or enter this code in Receive files.</p>
         <div id="createRoomCodeCont" aria-live="polite" class="hidden">
-          <output id="createdRoomCodeText"></output>
+          <output id="createdRoomCodeText" aria-label="File code"></output>
           <button id="copyBtn">Copy link</button>
           <button id="shareBtn">Share link</button>
         </div>
-        <button id="createRoomBtn" class="primary">Create room</button>
         <p id="infoBar" role="status"><span id="infoBarText"></span></p>
       </div>
       <div id="scanQrCard" class="hidden">
         <h2>Receive files</h2>
-        <label for="code">Enter the sender’s room code or paste a link.</label>
-        <input id="code" class="pin" type="text" placeholder="ABCDE" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="pinHelp">
+        <label for="code">Enter a file code or paste a link.</label>
+        <input id="code" maxlength="5" class="pin" type="text" placeholder="ABCDE" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="pinHelp">
         <p id="pinHelp" role="status"></p>
-        <button id="roomJoinBtn" class="primary">Join room</button>
+        <button id="roomJoinBtn" class="primary">Connect</button>
         <p id="infoBarR" role="status"><span id="infoBarTextR"></span></p>
       </div>
     </section>
 
     <section id="localCardFileTransfer" class="hidden">
-      <button id="transferCancleBtn" class="back">End session</button>
-      <h2>File transfer</h2>
+      <button id="transferCancleBtn" class="back">End transfer</button>
+      <h2 id="transferTitle">File transfer</h2>
+      <p id="transferHint" role="status"></p>
       <p id="recoveryStatus" role="status"></p>
       <p id="peerPauseBar" role="status"><span id="peerPauseText"></span></p>
-      <button id="pauseToggle">Pause</button>
+      <button id="pauseToggle">Pause all</button>
       <ul id="previewFileList"></ul>
-      <button id="downloadBtn" class="primary">Download selected</button>
+      <button id="downloadBtn" class="primary">Save selected</button>
     </section>
     <footer>
-      <span id="ready" role="status"></span>
-      <details>
-        <summary>How to transfer files</summary>
-        <p>Open Rool on both devices. The sender chooses files and creates a room. The receiver enters the code or opens the shared link. Compare the safety codes before continuing.</p>
-        <p>Room setup needs internet access. Files travel directly between browsers. Keep both screens open during the transfer.</p>
-        <p>To install, use your browser’s install option or choose Share → Add to Home Screen on iPhone or iPad.</p>
+      <a id="speedLink" href="/?benchmark">Speed test</a>
+      <details id="help">
+        <summary>Help</summary>
+        <p><b>Files</b> · Select files and create a link. Open it on the receiving device or enter the code under Receive files. Check the safety code together, then save the files.</p>
+        <p><b>Chat</b> · Start a chat and share the link. Copy any message or paste text into the composer. Each message can be up to 48 KiB.</p>
+        <p><b>Games</b> · Choose a game on your laptop. Connect each phone with its own player code.</p>
+        <p>Pairing requires internet access. Keep both devices awake. To install Rool, use your browser’s install option or Add to Home Screen.</p>
       </details>
+      <span id="ready" role="status"></span>
     </footer>
   </main>
-  <div id="errorPop" role="status"><strong id="errorPopTitle"></strong> <span id="errPopMsg"></span></div>
+  <div id="errorPop" role="status"></div>
   <div id="privacyPopover" popover="manual" role="dialog" aria-labelledby="verify">
-    <h2 id="verify">Verify this connection</h2>
-    <p>Check that both devices display the same safety code. If they differ, end the session.</p>
+    <h2 id="verify">Compare codes</h2>
+    <p>Continue only if both devices show this safety code.</p>
     <output id="safetyNum"></output>
+    <details><summary>More options</summary>
     <button id="scCopyBtn">Copy code</button>
     <button id="scShareBtn">Share code</button>
-    <button class="primary" id="privacyBtnMatch">Codes match</button>
-    <button id="endSession">End session</button>
     <button id="privacyBtnBypass" class="back">Skip verification</button>
+    </details>
+    <button class="primary" id="privacyBtnMatch">Codes match</button>
+    <button id="endSession">Cancel</button>
   </div>
   <template id="pieProgressTemplate">
     <li class="fileCard">

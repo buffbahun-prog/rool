@@ -2,13 +2,15 @@ import { colors } from "./court.js";
 import { roll, tilt } from "./engine.js";
 import { host } from "./host.js";
 import { PadLink } from "./link.js";
-document.title = "Tilt Rally · Rool";
+document.title = "Games · Rool";
 const el = (id) => document.getElementById(id);
 const code = el("padCode");
 const join = el("joinPad");
 const invite = new URL(location.href).searchParams.get("pad");
 if (invite && /^[a-z0-9]{5}$/i.test(invite)) {
     code.value = invite.toUpperCase();
+    el("gameMenu").classList.add("invited");
+    el("padForm").querySelector("label").textContent = "Connect this phone as your controller";
     join.focus();
 }
 el("offline").textContent = "Connect to the internet to pair controllers.";
@@ -76,8 +78,10 @@ function controller(link) {
     function touch() {
         stopMotion();
         kind = "touch";
+        range.hidden = false;
+        el("touchOn").hidden = true;
         value = Number(range.value) / 100;
-        help.textContent = "Touch control active. Drag the slider to steer.";
+        help.textContent = "Drag the slider to steer.";
         transmit(true);
     }
     range.oninput = () => {
@@ -85,12 +89,17 @@ function controller(link) {
             touch();
         value = Number(range.value) / 100;
     };
-    el("touchOn").onclick = touch;
+    el("touchOn").onclick = () => {
+        touch();
+        range.focus();
+    };
     enable.onclick = async () => {
         stopMotion();
         const current = attempt;
         neutral = undefined;
         kind = "idle";
+        range.hidden = true;
+        el("touchOn").hidden = false;
         value = 0;
         transmit(true);
         help.textContent = "Hold the phone flat and still…";

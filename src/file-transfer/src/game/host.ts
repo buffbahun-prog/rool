@@ -39,7 +39,7 @@ export function host(count: 1 | 2) {
         const headline = notice();
         if (el("call").textContent !== headline) el("call").textContent = headline;
         el("instructions").textContent = waiting
-            ? "Open Tilt Rally on each phone. Enter a code above, then enable tilt or touch."
+            ? "Open Games on each phone. Enter its player code, then choose tilt or touch."
             : state === "over" ? "Rally · " + game.hits + " returns"
             : state === "countdown" ? "" : "Tilt left or right. One miss ends the game.";
         start.hidden = waiting || state === "playing" || state === "countdown";
@@ -49,7 +49,7 @@ export function host(count: 1 | 2) {
         best = Math.max(best, game.hits);
         el("best").textContent = "Best " + best;
         links.forEach((link,i) => {
-            if (seen[i]) labels[i].textContent = ready(i) ? "Ready" : "Input lost";
+            if (seen[i]) labels[i].textContent = ready(i) ? "Ready" : "Reconnect phone";
             link.send(JSON.stringify([i, ready(i) ? notice() : "Choose a control"]));
         });
     }

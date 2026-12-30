@@ -22,10 +22,13 @@ function updatePageUI() {
     createRoomView.classList.toggle("hidden", viewPage !== ViewPage.CreateRoom);
     joinRoomView.classList.toggle("hidden", viewPage !== ViewPage.JoinRoom);
     fileTransferView.classList.toggle("hidden", viewPage !== ViewPage.FilesTransfer);
-    downloadBtn.hidden = peerType === PeerType.Sender;
-    if (viewPage === ViewPage.FilesTransfer)
-        downloadBtn.disabled = true;
-    document.querySelector("section:not(.hidden) button:not([disabled])")?.focus();
+    document.body.classList.toggle("inSession", viewPage === ViewPage.CreateRoom || viewPage === ViewPage.FilesTransfer);
+    window.scrollTo(0, 0);
+    const title = document.querySelector("section:not(.hidden) > h2, #transferLanding:not(.hidden) h1, #qrExchangeCard:not(.hidden) > div:not(.hidden) h2");
+    if (title) {
+        title.tabIndex = -1;
+        title.focus({ preventScroll: true });
+    }
 }
 const transferLandingView = document.getElementById("transferLanding");
 const localCardFileUploadView = document.getElementById("localCardFileUpload");
@@ -42,6 +45,8 @@ sendFileLocalBtn.addEventListener("click", () => {
     peerType = PeerType.Sender;
     viewPage = ViewPage.FilesUpload;
     updatePageUI();
+    if (!fileHandles.length)
+        picker.click();
 });
 localFileUploadBackBtn.addEventListener("click", () => {
     peerType = null;
@@ -58,12 +63,27 @@ picker.addEventListener("change", () => {
         addFiles(picker.files);
     picker.value = "";
 });
-localFileUploadBtn.addEventListener("dragover", event => event.preventDefault());
-localFileUploadBtn.addEventListener("drop", event => {
-    event.preventDefault();
-    if (event.dataTransfer)
-        addFiles(event.dataTransfer.files);
+picker.addEventListener("cancel", () => {
+    if (!fileHandles.length)
+        localFileUploadBackBtn.click();
 });
+for (const target of [sendFileLocalBtn, localFileUploadBtn]) {
+    target.addEventListener("dragover", event => {
+        event.preventDefault();
+        target.classList.add("dragging");
+    });
+    target.addEventListener("dragleave", () => target.classList.remove("dragging"));
+    target.addEventListener("drop", event => {
+        event.preventDefault();
+        target.classList.remove("dragging");
+        if (!event.dataTransfer?.files.length)
+            return;
+        peerType = PeerType.Sender;
+        viewPage = ViewPage.FilesUpload;
+        updatePageUI();
+        addFiles(event.dataTransfer.files);
+    });
+}
 function addFiles(files) {
     if (files.length + fileHandles.length > 256) {
         popoverUI("error", "Choose up to 256 files per transfer.");
@@ -106,10 +126,14 @@ function updateLocalFileView() {
 const localFileUploadNextBtn = document.getElementById("localFileUploadNextBtn");
 localFileUploadNextBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    if (fileHandles.length <= 0)
+    if (!fileHandles.length || !navigator.onLine || senderWS)
         return;
     viewPage = ViewPage.CreateRoom;
+    qrExchangeBackBtn.textContent = "Cancel";
     updatePageUI();
+    void createRoom().catch(() => {
+        infoBarText.textContent = "Could not connect. Cancel and try again.";
+    });
 });
 const qrExchangeBackBtn = document.getElementById("qrExchangeBackBtn");
 const createRoomView = document.getElementById("showQrCard");
@@ -132,7 +156,14 @@ qrExchangeBackBtn.addEventListener("click", (e) => {
 const fileTransferView = document.getElementById("localCardFileTransfer");
 const transferCancleBtn = document.getElementById("transferCancleBtn");
 function endSession() {
-    if (confirm("End this session? Unfinished transfers will stop."))
+    if (viewPage === ViewPage.FilesTransfer && peerType === PeerType.Sender && senderWRTC?.finished) {
+        location.replace("/");
+        return;
+    }
+    const warning = peerType === PeerType.Reciever && viewPage === ViewPage.FilesTransfer
+        ? "Leave this transfer? Save any files you want to keep before leaving."
+        : "End this session? Unfinished transfers will stop.";
+    if (confirm(warning))
         location.replace("/");
 }
 transferCancleBtn.addEventListener("click", endSession);
@@ -144,31 +175,15 @@ code.addEventListener("input", () => {
     pinHelp.textContent = "";
     code.removeAttribute("aria-invalid");
 });
-code.addEventListener("paste", event => {
-    const text = event.clipboardData?.getData("text").trim();
-    if (!text)
-        return;
-    let value = text;
-    try {
-        const link = new URL(text);
-        value = link.searchParams.get("roomCode") ?? "";
-    }
-    catch {
-        // Plain codes can also be copied with spacing.
-    }
-    event.preventDefault();
-    value = value.replace(/\s/g, "").toUpperCase();
-    code.value = /^[A-Z0-9]{5}$/.test(value) ? value : "";
-    code.dispatchEvent(new Event("input"));
-    if (!code.value)
-        pinHelp.textContent = "Paste a five-character code or a Rool room link.";
-});
 code.addEventListener("keydown", event => {
     if (event.key === "Enter")
         roomJoinBtn.click();
 });
 const roomCode = new URL(location.href).searchParams.get("roomCode");
-if (roomCode && /^[a-z0-9]{5}$/i.test(roomCode)) {
+if (new URLSearchParams(location.search).has("receive")) {
+    recieveFileLocalBtn.click();
+}
+else if (roomCode && /^[a-z0-9]{5}$/i.test(roomCode)) {
     peerType = PeerType.Reciever;
     viewPage = ViewPage.JoinRoom;
     updatePageUI();
@@ -178,7 +193,6 @@ if (roomCode && /^[a-z0-9]{5}$/i.test(roomCode)) {
     else
         roomJoinBtn.focus();
 }
-const createRoomBtn = document.getElementById("createRoomBtn");
 const createdRoomCodeText = document.getElementById("createdRoomCodeText");
 const infoBar = document.getElementById("infoBar");
 const infoBarText = document.getElementById("infoBarText");
@@ -201,26 +215,46 @@ function trackSession(peer, room) {
     window.addEventListener("online", () => peer.reconnect());
     visibility();
 }
+const transferTitle = document.getElementById("transferTitle");
+const transferHint = document.getElementById("transferHint");
+function showTransfer(count) {
+    const sending = peerType === PeerType.Sender;
+    transferTitle.textContent = sending ? "Sending files" : "Receiving files";
+    transferHint.textContent = "Keep both devices awake until the transfer finishes.";
+    pauseToggleBtn.hidden = count < 2;
+    downloadBtn.hidden = sending || count < 2;
+    downloadBtn.disabled = true;
+    viewPage = ViewPage.FilesTransfer;
+    updatePageUI();
+}
+function finishFile(row) {
+    row.pauseBtnElm.hidden = true;
+    row.progressPercentageElm.textContent = "100%";
+    row.progressSpeedElm.parentElement.hidden = true;
+    if (!fileTransferView.querySelector(".pauseBtn:not([hidden])")) {
+        pauseToggleBtn.hidden = true;
+        const sent = peerType === PeerType.Sender;
+        transferTitle.textContent = sent ? "Files sent" : "Transfer finished";
+        transferHint.textContent = sent ? "Save the files on the receiving device." : "Save your files before leaving.";
+        transferCancleBtn.textContent = "Done";
+    }
+}
 pauseToggleBtn.addEventListener("click", () => {
     if (senderWRTC)
         senderWRTC.onTransferPause();
     if (recieverWRTC)
         recieverWRTC.onTransferPause();
 });
-createRoomBtn?.addEventListener("click", async () => {
-    if (senderWS || !navigator.onLine)
-        return;
-    createRoomBtn.dataset.busy = "true";
-    createRoomBtn.setAttribute("disabled", "disabled");
+async function createRoom() {
     if (infoBarText)
-        infoBarText.textContent = "Creating Room";
+        infoBarText.textContent = "Creating link…";
     if (infoBar)
         infoBar.classList.add("show-info");
     senderWS = new SenderWS();
     senderWS.on("error", () => {
         const status = infoBarText;
         if (status)
-            status.textContent = "Room unavailable. Check your connection and go back to try again.";
+            status.textContent = "Room unavailable. Check your connection and cancel to try again.";
     });
     senderWRTC = new PeerTransfer(PeerType.Sender, fileHandles);
     senderWRTC.on("error", (error) => popoverUI("error", error.message));
@@ -228,8 +262,7 @@ createRoomBtn?.addEventListener("click", async () => {
         const code = payload.code;
         if (!code) {
             if (infoBarText)
-                infoBarText.textContent = "Could not create the room. Go back to try again.";
-            createRoomBtn.removeAttribute("disabled");
+                infoBarText.textContent = "Could not create the room. Cancel to try again.";
             return;
         }
         if (createdRoomCodeText)
@@ -239,7 +272,7 @@ createRoomBtn?.addEventListener("click", async () => {
     });
     senderWS.on("roomJoining", () => {
         if (infoBarText)
-            infoBarText.textContent = "Joining Room";
+            infoBarText.textContent = "Creating link…";
     });
     senderWS.on("roomJoin", async () => {
         if (infoBarText)
@@ -296,15 +329,14 @@ createRoomBtn?.addEventListener("click", async () => {
         fileProgressElms.forEach((fpe) => {
             if (!fpe.elms)
                 throw new Error("File card not initialized properly");
-            fpe.elms.uploadStatusElm.textContent = "Uploading";
+            fpe.elms.uploadStatusElm.textContent = "Sending";
             fpe.elms.pauseBtnElm.addEventListener("click", () => {
                 senderWRTC?.onFilePause(fpe.fileId);
             });
             fpe.elms.dwnldBtnElm.remove();
             fpe.elms.selectButtonElm.remove();
         });
-        viewPage = ViewPage.FilesTransfer;
-        updatePageUI();
+        showTransfer(filesInfoList.length);
     });
     senderWRTC.on("progress", (payload) => {
         const { fileId, progressRatio, timeLeft, speed, of, reset } = payload;
@@ -326,7 +358,7 @@ createRoomBtn?.addEventListener("click", async () => {
         if (by === "remote")
             applyRemotePause(paused, "reciever");
         else {
-            pauseToggleBtn.textContent = paused ? "Resume" : "Pause";
+            pauseToggleBtn.textContent = paused ? "Resume all" : "Pause all";
             pauseToggleBtn.classList.toggle("paused", paused);
         }
     });
@@ -336,7 +368,7 @@ createRoomBtn?.addEventListener("click", async () => {
         if (!filePrgElm?.elms)
             throw new Error("No file with fileId: " + fileId + " found");
         if (by === "remote") {
-            filePrgElm.elms.uploadStatusElm.textContent = paused ? "Paused by receiver" : "Uploading";
+            filePrgElm.elms.uploadStatusElm.textContent = paused ? "Paused by receiver" : "Sending";
         }
         else {
             filePrgElm.elms.pauseBtnTxtElm.textContent = paused ? "Resume" : "Pause";
@@ -348,19 +380,16 @@ createRoomBtn?.addEventListener("click", async () => {
         const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
         if (!filePrgElm?.elms)
             throw new Error("No file with fileId: " + fileId + " found");
-        filePrgElm.elms.uploadStatusElm.textContent = "Upload Complete";
-        filePrgElm.elms.pauseBtnElm.disabled = true;
+        filePrgElm.elms.uploadStatusElm.textContent = "Sent";
+        finishFile(filePrgElm.elms);
     });
     await senderWS.init();
     if (!createdRoomCodeText?.textContent)
         return;
-    createRoomBtn.hidden = true;
-    document.querySelector("#showQrCard p").textContent =
-        "On the other device, choose Receive files and enter this code.";
     await senderWRTC.initWRTC();
     const createRoomCodeCont = document.getElementById("createRoomCodeCont");
     createRoomCodeCont?.classList.remove("hidden");
-});
+}
 roomJoinBtn?.addEventListener("click", async () => {
     if (recieverWS || !navigator.onLine)
         return;
@@ -372,27 +401,34 @@ roomJoinBtn?.addEventListener("click", async () => {
         return;
     }
     roomJoinBtn.dataset.busy = "true";
+    code.readOnly = true;
+    qrExchangeBackBtn.textContent = "Cancel";
+    document.body.classList.add("inSession");
     roomJoinBtn.setAttribute("disabled", "disabled");
     if (infoBarR)
         infoBarR.classList.add("show-info");
     if (infoBarTextR)
-        infoBarTextR.textContent = "Joining Room";
+        infoBarTextR.textContent = "Joining…";
     recieverWS = new RecieverWS();
     recieverWS.on("error", () => {
-        const status = infoBarTextR;
-        if (status)
-            status.textContent = "Room unavailable. Check your connection and go back to try again.";
+        if (viewPage !== ViewPage.JoinRoom)
+            return;
+        infoBarTextR.textContent = "Could not join. Check the code and your connection.";
+        roomJoinBtn.textContent = "Try another code";
+        roomJoinBtn.dataset.busy = "false";
+        roomJoinBtn.disabled = !navigator.onLine;
+        roomJoinBtn.onclick = () => location.replace("/?receive");
     });
     recieverWRTC = new PeerTransfer(PeerType.Reciever, []);
     trackSession(recieverWRTC, roomCode);
     recieverWRTC.on("error", (error) => popoverUI("error", error.message));
     recieverWS.on("roomJoining", () => {
         if (infoBarTextR)
-            infoBarTextR.textContent = "Joining Room";
+            infoBarTextR.textContent = "Joining…";
     });
     recieverWS.on("roomJoin", async () => {
         if (infoBarTextR)
-            infoBarTextR.textContent = "Joined Room";
+            infoBarTextR.textContent = "Waiting for the sender…";
     });
     recieverWS.on("offer", async (payload) => {
         console.log("offer", payload.value);
@@ -416,7 +452,35 @@ roomJoinBtn?.addEventListener("click", async () => {
     let fileProgressElms = [];
     let fileProgressAnims = [];
     const selectedFileIdsForDwnld = new Map();
+    const names = new Map();
+    let saving = false;
+    function updateSelection() {
+        const count = Array.from(selectedFileIdsForDwnld.values()).filter(Boolean).length;
+        downloadBtn.disabled = saving || !count;
+        downloadBtn.textContent = count ? "Save selected (" + count + ")" : "Save selected";
+    }
+    async function saveFile(id) {
+        try {
+            const key = recieverWRTC?.onFileDownload(id);
+            if (!key)
+                throw new Error("File unavailable");
+            const root = await navigator.storage.getDirectory();
+            const handle = await root.getFileHandle(key);
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(await handle.getFile());
+            link.download = names.get(id) ?? key;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+        }
+        catch {
+            popoverUI("error", "Could not save the file. Try Save again.");
+        }
+    }
     recieverWRTC.on("fileInfo", (payload) => {
+        for (const file of payload.files)
+            names.set(file.fileId, file.fileName);
         recieverWS?.close();
         const filesInfoList = payload.files;
         fileProgressElms = filesInfoList.map((fil) => {
@@ -440,31 +504,16 @@ roomJoinBtn?.addEventListener("click", async () => {
         fileProgressElms.forEach((fpe) => {
             if (!fpe.elms)
                 throw new Error("File card not initialized properly");
-            fpe.elms.uploadStatusElm.textContent = "Downloading";
+            fpe.elms.uploadStatusElm.textContent = "Receiving";
             fpe.elms.pauseBtnElm.addEventListener("click", () => {
                 recieverWRTC?.onFilePause(fpe.fileId);
             });
+            fpe.elms.selectButtonElm.hidden = filesInfoList.length === 1;
             fpe.elms.dwnldBtnElm.addEventListener("click", async () => {
-                if (fpe.elms?.dwnldBtnElm) {
-                    fpe.elms.dwnldBtnElm.disabled = true;
-                    const fileHandleName = recieverWRTC?.onFileDownload(fpe.fileId);
-                    if (!fileHandleName)
-                        return;
-                    const root = await navigator.storage.getDirectory();
-                    const fileHandle = await root.getFileHandle(fileHandleName);
-                    console.log(fileHandle);
-                    const file = await fileHandle.getFile();
-                    const url = URL.createObjectURL(file);
-                    const downloadElm = document.createElement("a");
-                    downloadElm.href = url;
-                    downloadElm.download = file.name;
-                    downloadElm.style.display = "none";
-                    document.body.appendChild(downloadElm);
-                    downloadElm.click();
-                    document.body.removeChild(downloadElm);
-                    URL.revokeObjectURL(url);
-                    fpe.elms.dwnldBtnElm.disabled = false;
-                }
+                const button = fpe.elms.dwnldBtnElm;
+                button.disabled = true;
+                await saveFile(fpe.fileId);
+                button.disabled = false;
             });
             fpe.elms.selectButtonElm.addEventListener("click", (evt) => {
                 if (fpe.elms?.selectButtonElm) {
@@ -472,13 +521,12 @@ roomJoinBtn?.addEventListener("click", async () => {
                     fpe.elms.selectButtonElm.setAttribute("aria-pressed", String(isSelected));
                     fpe.elms.selectButtonElm.textContent = isSelected ? "Selected" : "Select";
                     selectedFileIdsForDwnld.set(fpe.fileId, isSelected);
-                    downloadBtn.disabled = !Array.from(selectedFileIdsForDwnld.values()).some(Boolean);
+                    updateSelection();
                 }
             });
             fpe.elms.dwnldBtnElm.disabled = true;
         });
-        viewPage = ViewPage.FilesTransfer;
-        updatePageUI();
+        showTransfer(filesInfoList.length);
     });
     recieverWRTC.on("progress", (payload) => {
         const { fileId, progressRatio, timeLeft, speed, of, reset } = payload;
@@ -499,30 +547,36 @@ roomJoinBtn?.addEventListener("click", async () => {
         const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === payload.fileId);
         if (!filePrgElm?.elms)
             throw new Error("no progress percentage element found for fileId: " + payload.fileId);
-        filePrgElm.elms.uploadStatusElm.textContent = "Verifying File";
+        filePrgElm.elms.uploadStatusElm.textContent = "Checking file…";
         filePrgElm.elms.pauseBtnElm.disabled = true;
     });
-    recieverWRTC.on("isFileValid", (payload) => {
-        const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === payload.fileId);
-        if (!filePrgElm?.elms)
-            throw new Error("no progress percentage element found for fileId: " + payload.fileId);
-        filePrgElm.elms.uploadStatusElm.textContent = payload.isValid ? "Verified" : "Verification failed";
-        if (payload.isValid) {
-            filePrgElm.elms.dwnldBtnElm.disabled = false;
-            downloadBtn.disabled = false;
-            filePrgElm.elms.selectButtonElm.disabled = false;
-            filePrgElm.elms.selectButtonElm.textContent = "Selected";
-            filePrgElm.elms.selectButtonElm.classList.add("selected");
-            filePrgElm.elms.selectButtonElm.setAttribute("aria-pressed", "true");
-            selectedFileIdsForDwnld.set(payload.fileId, true);
-        }
+    recieverWRTC.on("isFileValid", ({ fileId, isValid }) => {
+        const row = fileProgressElms.find(item => item.fileId === fileId)?.elms;
+        if (!row || isValid)
+            return;
+        row.uploadStatusElm.textContent = "Verification failed. Send this file again.";
+        finishFile(row);
+    });
+    recieverWRTC.on("fileReady", ({ fileId }) => {
+        const row = fileProgressElms.find(item => item.fileId === fileId)?.elms;
+        if (!row)
+            return;
+        finishFile(row);
+        row.uploadStatusElm.textContent = "Verified";
+        row.dwnldBtnElm.disabled = false;
+        row.selectButtonElm.disabled = false;
+        row.selectButtonElm.textContent = "Selected";
+        row.selectButtonElm.classList.add("selected");
+        row.selectButtonElm.setAttribute("aria-pressed", "true");
+        selectedFileIdsForDwnld.set(fileId, true);
+        updateSelection();
     });
     recieverWRTC.on("transferPause", (payload) => {
         const { by, paused } = payload;
         if (by === "remote")
             applyRemotePause(paused, "sender");
         else {
-            pauseToggleBtn.textContent = paused ? "Resume" : "Pause";
+            pauseToggleBtn.textContent = paused ? "Resume all" : "Pause all";
             pauseToggleBtn.classList.toggle("paused", paused);
         }
     });
@@ -532,7 +586,7 @@ roomJoinBtn?.addEventListener("click", async () => {
         if (!filePrgElm?.elms)
             throw new Error("No file with fileId: " + fileId + " found");
         if (by === "remote") {
-            filePrgElm.elms.uploadStatusElm.textContent = paused ? "Paused by sender" : "Downloading";
+            filePrgElm.elms.uploadStatusElm.textContent = paused ? "Paused by sender" : "Receiving";
         }
         else {
             console.log("paused", paused);
@@ -540,31 +594,14 @@ roomJoinBtn?.addEventListener("click", async () => {
             filePrgElm.elms.pauseBtnElm.classList.toggle("paused", paused);
         }
     });
-    downloadBtn.addEventListener("click", () => {
-        if (downloadBtn.disabled)
-            return;
-        downloadBtn.disabled = true;
-        fileProgressElms.map((fpe) => fpe.fileId)
-            .filter(fi => selectedFileIdsForDwnld.get(fi))
-            .forEach(async (fi) => {
-            const fileHandleName = recieverWRTC?.onFileDownload(fi);
-            if (!fileHandleName)
-                return;
-            const root = await navigator.storage.getDirectory();
-            const fileHandle = await root.getFileHandle(fileHandleName);
-            console.log(fileHandle);
-            const file = await fileHandle.getFile();
-            const url = URL.createObjectURL(file);
-            const downloadElm = document.createElement("a");
-            downloadElm.href = url;
-            downloadElm.download = file.name;
-            downloadElm.style.display = "none";
-            document.body.appendChild(downloadElm);
-            downloadElm.click();
-            document.body.removeChild(downloadElm);
-            URL.revokeObjectURL(url);
-        });
-        downloadBtn.disabled = false;
+    downloadBtn.addEventListener("click", async () => {
+        saving = true;
+        updateSelection();
+        const ids = fileProgressElms.map(item => item.fileId).filter(id => selectedFileIdsForDwnld.get(id));
+        for (const id of ids)
+            await saveFile(id);
+        saving = false;
+        updateSelection();
     });
     await recieverWRTC.initWRTC();
     await recieverWS.init(roomCode);
@@ -576,29 +613,20 @@ function privacyPopover(safetyNum) {
         throw new Error("Privacy popover element not on the DOM");
     numDisplayElm.textContent = safetyNum;
     popoverElm.showPopover();
+    document.querySelector("main").inert = true;
+    safetyCodeMatchBtn?.focus();
 }
 const safetyCodeMatchBtn = document.getElementById("privacyBtnMatch");
 const safetyCodeBypassBtn = document.getElementById("privacyBtnBypass");
-safetyCodeMatchBtn?.addEventListener("click", () => {
-    if (popoverElm)
-        popoverElm.hidePopover();
-    if (peerType === PeerType.Sender && senderWRTC) {
-        senderWRTC.onPrivaryPopoverConfirm(true);
-    }
-    else if (peerType === PeerType.Reciever && recieverWRTC) {
-        recieverWRTC.onPrivaryPopoverConfirm(true);
-    }
-});
-safetyCodeBypassBtn?.addEventListener("click", () => {
-    if (popoverElm)
-        popoverElm.hidePopover();
-    if (peerType === PeerType.Sender && senderWRTC) {
-        senderWRTC.onPrivaryPopoverConfirm(false);
-    }
-    else if (peerType === PeerType.Reciever && recieverWRTC) {
-        recieverWRTC.onPrivaryPopoverConfirm(false);
-    }
-});
+function confirmConnection(verified) {
+    popoverElm?.hidePopover();
+    document.querySelector("main").inert = false;
+    const sending = peerType === PeerType.Sender;
+    (sending ? infoBarText : infoBarTextR).textContent = "Waiting for the other device to confirm…";
+    (sending ? senderWRTC : recieverWRTC)?.onPrivaryPopoverConfirm(verified);
+}
+safetyCodeMatchBtn?.addEventListener("click", () => confirmConnection(true));
+safetyCodeBypassBtn?.addEventListener("click", () => confirmConnection(false));
 const scCopyBtn = document.getElementById("scCopyBtn");
 const scShareBtn = document.getElementById("scShareBtn");
 scCopyBtn?.addEventListener("click", () => {
@@ -637,7 +665,7 @@ async function copyToClipBoard(text) {
         popoverUI("success", "Copied to clipboard.");
     }
     catch {
-        popoverUI("error", "Failed to copy.");
+        window.prompt("Copy this text", text);
     }
 }
 async function shareSecurityCode(code) {
@@ -647,58 +675,31 @@ async function shareSecurityCode(code) {
             text: code,
         });
     }
-    catch {
-        popoverUI("error", "Failed to share");
+    catch (error) {
+        if (error.name !== "AbortError")
+            popoverUI("error", "Could not share. Try copying instead.");
     }
 }
 async function shareRoomUrl(code) {
     try {
         await navigator.share({
-            title: "Room Join URL",
-            text: `${location.origin}/?roomCode=${code}`,
+            title: "Receive files with Rool",
+            url: `${location.origin}/?roomCode=${code}`,
         });
     }
-    catch {
-        popoverUI("error", "Failed to share");
+    catch (error) {
+        if (error.name !== "AbortError")
+            popoverUI("error", "Could not share. Try copying instead.");
     }
 }
+let toastTimer = 0;
 function popoverUI(type, message) {
-    const errorPopoverElm = document.getElementById("errorPop");
-    const errorMessageElm = document.getElementById("errPopMsg");
-    const errorPopTitle = document.getElementById("errorPopTitle");
-    if (!errorPopoverElm || !errorMessageElm || !errorPopTitle)
-        return;
-    errorPopoverElm.classList.remove("show");
-    errorPopoverElm.classList.add("show");
-    errorMessageElm.textContent = message;
-    errorPopTitle.textContent = type.toUpperCase();
-    if (type === "success") {
-        errorPopoverElm.classList.add("success");
-    }
-    else {
-        errorPopoverElm.classList.remove("success");
-    }
-    const keyframes = [
-        { transform: 'translateX(calc(-50% + 200px))', opacity: 0 },
-        { transform: 'translateX(-50%)', opacity: 1 },
-    ];
-    const options = {
-        duration: 500,
-        iterations: 1,
-        easing: 'ease-in-out'
-    };
-    errorPopoverElm.animate(keyframes, options);
-    setTimeout(() => {
-        const dissaperKeyframe = [
-            { transform: 'translateX(-50%)', opacity: 1 },
-            { transform: 'translateX(calc(-50% + 200px))', opacity: 0 },
-        ];
-        const dissaperAnim = errorPopoverElm.animate(dissaperKeyframe, options);
-        dissaperAnim.onfinish = () => {
-            errorPopoverElm.classList.remove("show");
-            errorPopoverElm.classList.remove("success");
-        };
-    }, 5000);
+    const toast = document.getElementById("errorPop");
+    toast.textContent = message;
+    toast.classList.toggle("success", type === "success");
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => toast.classList.remove("show"), type === "error" ? 6000 : 2500);
 }
 function createFileCard(fileMeta) {
     const { fileId, fileName, fileType, fileSize, totalChunks } = fileMeta;
