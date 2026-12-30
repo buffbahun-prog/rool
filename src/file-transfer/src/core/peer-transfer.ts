@@ -1,3 +1,4 @@
+import { ChannelSender } from "./channel-sender";
 import { createPeerConnection } from "./webrtc";
 import { DataType, FileMetadata, FileTransferState, PeerType, TransferState, WorkerAction, type TransferEvents, type WorkerRequest, type WorkerResponse } from "../types";
 import { isBitmapComplete } from "../utils/convert";
@@ -25,8 +26,8 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
     prevState: FileTransferState;
   }> = new Map();
 
-  private static readonly MAX_BUFFER = 8 * 1024 * 1024;
-  private static readonly MIN_BUFFER = 4 * 1024 * 1024;
+  private sender?: ChannelSender;
+  private sendFailed = false;
 
   private static readonly CHUNK_SIZE = 128 * 1024;
 
@@ -87,7 +88,6 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
             ordered: false,
             maxRetransmits: 0,
         });
-        this.dataChannel.bufferedAmountLowThreshold =  PeerTransfer.MIN_BUFFER;
         this.dataChannel.binaryType = "arraybuffer";
     } else {
         this.dataChannel = null;
@@ -163,6 +163,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
 
   private dataChannelEvents() {
     if (!this.dataChannel) throw new Error("Data channels not initialized properly");
+    this.sender = new ChannelSender(this.dataChannel);
     this.dataChannel.onopen = () => {
         console.log("data channel opened");
         this.onUpdateTransferState(TransferState.PublicKeySend);
@@ -175,7 +176,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
     };
 
     this.dataChannel.onerror = (ev) => {
-        this.emit("error", ev.error);
+        this.failSend(ev.error);
     };
   }
 
@@ -489,7 +490,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
                         }
 
                         if (packet) {
-                            await this.sendWithBackPressure(new Uint8Array(packet),
+                            const sent = await this.sendWithBackPressure(new Uint8Array(packet),
                             () => {
                                 const bufferPauseReq: WorkerRequest = {
                                     action: WorkerAction.BackpressurePause,
@@ -509,6 +510,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
 
                                 worker.postMessage(bufferResumeReq);
                             });
+                            if (!sent) return;
                         }
                         if (isLastChunk) {
                             const packet = new Uint8Array(2);
@@ -1070,68 +1072,38 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
     }
   }
 
+  private failSend(error: unknown) {
+    if (this.sendFailed) return;
+    this.sendFailed = true;
+    this.sender?.stop();
+    // Leave receiver workers available for downloads of already verified files.
+    if (this.peerType === PeerType.Sender) {
+        for (const {worker} of this.workersFileMap) worker.terminate();
+    }
+    this.emit("error", error instanceof Error ? error : new Error("Transfer failed"));
+  }
+
   private async sendUntilAckTrue(payload: Uint8Array, checkAck: () => boolean) {
-    if (!this.dataChannel) throw new Error("Data channels not initialized properly");
-    if (payload.byteLength <= 0) throw new Error("Data payload empty");
-    let retries = 0;
-    const MAX_RETRIES = 20;
-    while (retries < MAX_RETRIES) {
-      if (checkAck()) return;
-      if (this.dataChannel.readyState !== "open") throw new Error("Connect not open");
-      await this.sendWithBackPressure(payload);
-      const delay = 500 * (retries + 1);
-      await new Promise((r) => setTimeout(r, delay));
-      retries++;
+    if (this.sendFailed) return;
+    try {
+        if (!this.sender) throw new Error("Transfer channel not initialized");
+        await this.sender.sendUntilAck(payload, checkAck);
+    } catch (error) {
+        this.failSend(error);
     }
-
-    throw new Error("Ack timeout");
   }
 
-  private async waitForBufferedAmountLow(): Promise<void> {
-    if (!this.dataChannel) throw new Error("Data channels not initialized properly");
-    if (
-        this.dataChannel.bufferedAmount <=
-        this.dataChannel.bufferedAmountLowThreshold
-    ) {
-        return;
+  private async sendWithBackPressure(data: Uint8Array, pause?: () => void, resume?: () => void) {
+    if (this.sendFailed) return false;
+    try {
+        if (!this.sender) throw new Error("Transfer channel not initialized");
+        await this.sender.send(data, pause, resume);
+        return true;
+    } catch (error) {
+        this.failSend(error);
+        return false;
     }
-    return new Promise((resolve) => {
-        if (!this.dataChannel) throw new Error("Data channels not initialized properly");
-        const handler = () => {
-            if (!this.dataChannel) throw new Error("Data channels not initialized properly");
-            this.dataChannel.removeEventListener(
-                "bufferedamountlow",
-                handler
-            );
-            resolve();
-        };
-
-        this.dataChannel.addEventListener(
-            "bufferedamountlow",
-            handler
-        );
-    });
   }
-
-  private async sendWithBackPressure(
-        data: Uint8Array,
-        onBufferHigh?: () => void,
-        onBufferLow?: () => void,
-    ) {
-        if (!this.dataChannel)
-            throw new Error("Data channel not initialized");
-
-        if (this.dataChannel.bufferedAmount > PeerTransfer.MAX_BUFFER) {
-
-            onBufferHigh?.();
-
-            await this.waitForBufferedAmountLow();
-
-            onBufferLow?.();
-        }
-
-        this.dataChannel.send(data as any);
-    }
 }
 
 function encodePublicKeys(publicEncKeyBuff: Uint8Array, publicSigKeyBuff: Uint8Array): Uint8Array {
