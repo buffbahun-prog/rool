@@ -5,6 +5,7 @@ export class Room {
   state: DurableObjectState;
   env: any;
   clients: Set<WebSocket>;
+  private recovery = new Set<WebSocket>();
 
   offer: string | null = null;
   answer: string | null = null;
@@ -53,6 +54,21 @@ export class Room {
     const [client, server] = Object.values(pair);
 
     server.accept();
+    // Recovery signaling is ephemeral. Never replay the original offer,
+    // candidates or an earlier attempt to a returning device.
+    if (url.searchParams.get("resume") === "1") {
+      this.recovery.add(server);
+      const remove = () => this.recovery.delete(server);
+      server.addEventListener("close", remove);
+      server.addEventListener("error", remove);
+      server.addEventListener("message", event => {
+        if (typeof event.data !== "string" || event.data.length > 65536) return;
+        for (const peer of this.recovery) {
+          if (peer !== server && peer.readyState === 1) peer.send(event.data);
+        }
+      });
+      return new Response(null, { status: 101, webSocket: client } as any);
+    }
     this.clients.add(server);
 
     server.send(JSON.stringify({

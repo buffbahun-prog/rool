@@ -205,6 +205,20 @@ let recieverWS: RecieverWS | null = null;
 let senderWRTC: PeerTransfer | null = null;
 let recieverWRTC: PeerTransfer | null = null;
 
+function trackSession(peer: PeerTransfer, room: string) {
+  peer.setRoom(room);
+  const status = document.getElementById("recoveryStatus")!;
+  peer.on("recovery", event => {
+    status.textContent = event.status;
+  });
+  const visibility = () => peer.setBackground(document.hidden);
+  document.addEventListener("visibilitychange", visibility);
+  window.addEventListener("pagehide", () => peer.setBackground(true));
+  window.addEventListener("pageshow", visibility);
+  window.addEventListener("online", () => peer.reconnect());
+  visibility();
+}
+
 pauseToggleBtn.addEventListener("click", () => {
   if (senderWRTC) senderWRTC.onTransferPause();
   if (recieverWRTC) recieverWRTC.onTransferPause();
@@ -233,6 +247,7 @@ createRoomBtn?.addEventListener("click", async () => {
     }
 
     if (createdRoomCodeText) createdRoomCodeText.textContent = code;
+    if (senderWRTC) trackSession(senderWRTC, code);
   });
 
   senderWS.on("roomJoining", () => {
@@ -278,6 +293,7 @@ createRoomBtn?.addEventListener("click", async () => {
   let fileProgressAnims: FileProgressAnim[] = [];
 
   senderWRTC.on("fileInfo", (payload) => {
+    senderWS?.close();
     const filesInfoList = payload.files;
     fileProgressElms = filesInfoList.map((fil) => {
       return {
@@ -345,7 +361,7 @@ createRoomBtn?.addEventListener("click", async () => {
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
     if (!filePrgElm?.elms) throw new Error("No file with fileId: " + fileId + " found");
     if (by === "remote") {
-      filePrgElm.elms.uploadStatusElm.textContent = paused ? "Paused by reciever" : "Uploading";
+      filePrgElm.elms.uploadStatusElm.textContent = paused ? "Paused by receiver" : "Uploading";
     } else {
       filePrgElm.elms.pauseBtnTxtElm.textContent = paused ? "Resume" : "Pause";
       filePrgElm.elms.pauseBtnElm.classList.toggle("paused", paused);
@@ -390,6 +406,7 @@ roomJoinBtn?.addEventListener("click", async () => {
     if (status) status.textContent = "Room unavailable. Check your connection and go back to try again.";
   });
   recieverWRTC = new PeerTransfer(PeerType.Reciever, []);
+  trackSession(recieverWRTC, roomCode);
   recieverWRTC.on("error", (error) => popoverUI("error", error.message));
 
   recieverWS.on("roomJoining", () => {
@@ -433,6 +450,7 @@ roomJoinBtn?.addEventListener("click", async () => {
   const selectedFileIdsForDwnld: Map<number, boolean> = new Map();
 
   recieverWRTC.on("fileInfo", (payload) => {
+    recieverWS?.close();
     const filesInfoList = payload.files;
     fileProgressElms = filesInfoList.map((fil) => {
       return {
@@ -544,7 +562,7 @@ roomJoinBtn?.addEventListener("click", async () => {
 
   recieverWRTC.on("transferPause", (payload) => {
     const {by, paused} = payload;
-    if (by === "remote") applyRemotePause(paused, "reciever");
+    if (by === "remote") applyRemotePause(paused, "sender");
     else {
       pauseToggleBtn.textContent = paused ? "Resume" : "Pause";
       pauseToggleBtn.classList.toggle("paused", paused);

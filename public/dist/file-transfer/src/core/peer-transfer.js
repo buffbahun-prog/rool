@@ -6,7 +6,7 @@ import { TypedEmitter } from "./emmiter.js";
 import { getBigUint64BE, getUint32BE, setBigUint64BE, setUint32BE } from "./transfer.js";
 import { SpeedCalculator } from "./speedCalculator.js";
 import { createSignature, decryptData, encryptData, exportPublicKeyToBinary, generateEncryptionKeyPair, generateSafetyNumber, generateSigningKeyPair, generateTemporaryTransferKey, importEncryptionPublicKey, importSigningPublicKey, lockTransferKeyWithRemotePublicKey, unlockTransferKeyWithPrivateKey, verifySignature } from "../crypto/encrypt-decrypt.js";
-import "./workers/index.worker.js";
+import { Recovery } from "./recovery.js";
 export class PeerTransfer extends TypedEmitter {
     constructor(peerType, fileList) {
         super();
@@ -34,18 +34,20 @@ export class PeerTransfer extends TypedEmitter {
         this.privacyConfirmedAck = false;
         this.transferKeyRecievedAck = false;
         this.fileMetadataRecievedAck = false;
-        this.transferPauseAck = false;
-        this.filePauseAck = new Map();
+        this.room = "";
+        this.interrupted = false;
+        this.background = false;
+        this.writableReady = false;
+        this.loadingMetadata = false;
+        this.pendingAcks = new Map();
         this.fileHandlesForDownload = new Map();
         this.transferState = TransferState.Start;
         this.peerType = peerType;
         this.pc = createPeerConnection();
         this.pendingCandidates = [];
         if (this.peerType === PeerType.Sender) {
-            this.dataChannel = this.pc.createDataChannel("fileTransfer", {
-                ordered: false,
-                maxRetransmits: 0,
-            });
+            // Ordered, reliable delivery keeps a rapid resume behind its pause.
+            this.dataChannel = this.pc.createDataChannel("fileTransfer-v2");
             this.dataChannel.binaryType = "arraybuffer";
         }
         else {
@@ -60,6 +62,8 @@ export class PeerTransfer extends TypedEmitter {
         try {
             if (!this.pc)
                 throw new Error("WebRTC nor initialized properly.");
+            this.localEncKeys = await generateEncryptionKeyPair();
+            this.localSigKeys = await generateSigningKeyPair();
             this.pc.onicecandidate = (event) => {
                 const candidates = event.candidate;
                 if (candidates) {
@@ -94,8 +98,6 @@ export class PeerTransfer extends TypedEmitter {
                     this.dataChannelEvents();
                 };
             }
-            this.localEncKeys = await generateEncryptionKeyPair();
-            this.localSigKeys = await generateSigningKeyPair();
         }
         catch (err) {
             this.emit("error", err);
@@ -104,25 +106,141 @@ export class PeerTransfer extends TypedEmitter {
     getConnectionState() {
         return this.pc.connectionState;
     }
-    async reconnect() {
+    setRoom(code) {
+        this.room = code;
     }
-    dataChannelEvents() {
-        if (!this.dataChannel)
-            throw new Error("Data channels not initialized properly");
-        this.sender = new ChannelSender(this.dataChannel);
-        this.dataChannel.onopen = () => {
-            console.log("data channel opened");
-            this.onUpdateTransferState(TransferState.PublicKeySend);
+    get active() {
+        return !!this.fileMetadataList && !this.sendFailed;
+    }
+    get finished() {
+        return this.fileMetadataList?.every(({ fileId }) => this.peerType === PeerType.Sender
+            ? this.filesHashAck.get(fileId) : this.fileHandlesForDownload.has(fileId));
+    }
+    setBackground(hidden) {
+        if (this.background === hidden)
+            return;
+        this.background = hidden;
+        if (!this.active || this.finished)
+            return;
+        if (hidden) {
+            if (this.dataChannel?.readyState === "open") {
+                try {
+                    this.dataChannel.send(Uint8Array.of(DataType.Suspend));
+                }
+                catch { /* already lost */ }
+            }
+            this.interrupt();
+        }
+        else {
+            this.reconnect();
+        }
+    }
+    reconnect() {
+        if (!this.active || this.background || !this.interrupted || this.dataChannel)
+            return;
+        this.emit("recovery", { status: navigator.onLine
+                ? "Reconnecting… Keep Rool open on both devices."
+                : "Transfer paused. Waiting for internet access." });
+        if (!navigator.onLine || !this.localSigKeys || !this.remoteSigPublicKey)
+            return;
+        this.recovery ?? (this.recovery = new Recovery(this.room, this.peerType === PeerType.Sender, this.localSigKeys.privateKey, this.remoteSigPublicKey, (pc, channel) => {
+            this.pc = pc;
+            this.dataChannel = channel;
+            this.dataChannelEvents(true);
+        }));
+        this.recovery.start();
+    }
+    interrupt() {
+        if (!this.active || this.finished)
+            return;
+        if (!this.room)
+            return this.failSend(new Error("Room unavailable. Pair the devices again."));
+        if (!this.interrupted) {
+            this.interrupted = true;
+            this.ready = new Promise(resolve => { this.release = resolve; });
+            this.onPauseEvent();
+        }
+        clearTimeout(this.syncTimeout);
+        this.recovery?.stop();
+        this.sender?.stop();
+        this.sender = undefined;
+        this.dataChannel = null;
+        this.pc.close();
+        if (!this.background)
+            this.reconnect();
+    }
+    dataChannelEvents(replacement = false) {
+        const channel = this.dataChannel;
+        const pc = this.pc;
+        if (!channel)
+            throw new Error("Data channel not initialized");
+        channel.binaryType = "arraybuffer";
+        this.sender = new ChannelSender(channel);
+        const lost = () => {
+            if (channel !== this.dataChannel || this.finished)
+                return;
+            if (this.active)
+                this.interrupt();
+            else
+                this.failSend(new Error("Pairing interrupted. Go back and reconnect."));
         };
-        this.dataChannel.onmessage = (event) => {
-            if (!(event.data instanceof ArrayBuffer))
+        channel.onclose = channel.onerror = lost;
+        pc.onconnectionstatechange = () => {
+            if (pc.connectionState === "failed" ||
+                (this.active && pc.connectionState === "disconnected"))
+                lost();
+        };
+        channel.onmessage = event => {
+            if (channel !== this.dataChannel || !(event.data instanceof ArrayBuffer))
                 return;
             const payload = new Uint8Array(event.data);
-            this.onRecieveData(payload);
+            if (payload[0] === DataType.Suspend)
+                return lost();
+            if (payload[0] === DataType.ResumeState) {
+                if (replacement && this.interrupted)
+                    this.restore(payload);
+                return;
+            }
+            if (!this.interrupted)
+                void this.onRecieveData(payload);
         };
-        this.dataChannel.onerror = (ev) => {
-            this.failSend(ev.error);
-        };
+        if (replacement) {
+            this.syncTimeout = setTimeout(lost, 10000);
+            try {
+                this.sendSnapshot();
+            }
+            catch {
+                lost();
+            }
+        }
+        else {
+            channel.onopen = () => this.onUpdateTransferState(TransferState.PublicKeySend);
+        }
+    }
+    sendSnapshot() {
+        const flags = this.fileMetadataList.map(({ fileId }) => Number(!!this.localFilePause.get(fileId)));
+        this.dataChannel.send(Uint8Array.of(DataType.ResumeState, Number(this.localTransferPause), ...flags));
+    }
+    restore(packet) {
+        if (packet.length !== this.fileMetadataList.length + 2)
+            return;
+        clearTimeout(this.syncTimeout);
+        this.remoteTransferPause = !!packet[1];
+        this.emit("transferPause", { by: "remote", paused: this.remoteTransferPause });
+        this.fileMetadataList.forEach(({ fileId }, index) => {
+            const paused = !!packet[index + 2];
+            if (paused !== !!this.remoteFilePause.get(fileId)) {
+                this.remoteFilePause.set(fileId, paused);
+                if (this.workersFileMap.length)
+                    this.emit("filePause", { by: "remote", fileId, paused });
+            }
+        });
+        this.interrupted = false;
+        this.release?.();
+        this.ready = undefined;
+        this.release = undefined;
+        this.onPauseEvent();
+        this.emit("recovery", { status: "" });
     }
     async addRemoteCandidate(candidates) {
         const list = Array.isArray(candidates)
@@ -188,142 +306,54 @@ export class PeerTransfer extends TypedEmitter {
             || this.localFilePause.get(fileId) === true
             || this.remoteFilePause.get(fileId) === true);
     }
-    onLocalPause(pauseType, fileId) {
-        if (!this.fileMetadataList || this.fileMetadataList.length <= 0)
-            throw new Error("file metadata list not initialized properly");
-        if (pauseType === DataType.TransferPause) {
-            if (this.peerType === PeerType.Sender) {
-                const pausePacket = new Uint8Array(2);
-                pausePacket[0] = DataType.TransferPause;
-                pausePacket[1] = this.localTransferPause ? 0xff : 0x00;
-                this.onPauseEvent();
-                this.transferPauseAck = false;
-                this.sendUntilAckTrue(pausePacket, () => this.transferPauseAck);
-            }
-            else {
-                const pausePacket = new Uint8Array(2);
-                let offset = 0;
-                pausePacket[offset] = DataType.TransferPause;
-                offset++;
-                pausePacket[offset] = this.localTransferPause ? 0xff : 0x00;
-                offset++;
-                this.transferPauseAck = false;
-                this.sendUntilAckTrue(pausePacket, () => this.transferPauseAck);
-            }
+    onLocalPause(type, fileId) {
+        this.onPauseEvent();
+        // Changes while disconnected are carried by the replacement snapshot.
+        if (!this.sender)
+            return;
+        const packet = fileId === undefined
+            ? Uint8Array.of(type, this.localTransferPause ? 255 : 0)
+            : Uint8Array.of(type, this.localFilePause.get(fileId) ? 255 : 0, fileId);
+        // These small control messages must not wait behind a pending drain.
+        try {
+            this.dataChannel.send(packet);
         }
-        else if (pauseType === DataType.FilePause && fileId !== undefined) {
-            if (this.peerType === PeerType.Sender) {
-                const pausePacket = new Uint8Array(3);
-                pausePacket[0] = DataType.FilePause;
-                pausePacket[1] = this.localFilePause.get(fileId) ? 0xff : 0x00;
-                pausePacket[2] = fileId;
-                this.onPauseEvent();
-                this.filePauseAck.set(fileId, false);
-                this.sendUntilAckTrue(pausePacket, () => this.filePauseAck.get(fileId) ?? false);
-            }
-            else {
-                const pausePacket = new Uint8Array(2 + 1);
-                let offset = 0;
-                pausePacket[offset] = DataType.FilePause;
-                offset++;
-                pausePacket[offset] = this.localFilePause.get(fileId) ? 0xff : 0x00;
-                offset++;
-                pausePacket[offset] = fileId;
-                offset++;
-                this.filePauseAck.set(fileId, false);
-                this.sendUntilAckTrue(pausePacket, () => this.filePauseAck.get(fileId) ?? false);
-            }
+        catch {
+            this.interrupt();
         }
     }
-    async onRemotePause(packet) {
-        if (!this.fileMetadataList || this.fileMetadataList.length <= 0)
-            throw new Error("file metadata list not initialized properly");
-        let offset = 0;
-        const pauseType = packet[offset];
-        offset++;
-        const isPaused = packet[offset] === 0xff;
-        offset++;
-        if (pauseType === DataType.TransferPause) {
-            if (isPaused === this.remoteTransferPause)
-                return;
-            this.remoteTransferPause = isPaused;
-            this.emit("transferPause", {
-                by: "remote",
-                paused: isPaused,
-            });
-            if (this.peerType === PeerType.Sender) {
-                const pauseAck = new Uint8Array(1);
-                pauseAck[0] = DataType.TransferPauseAck;
-                await this.sendWithBackPressure(pauseAck);
-                this.onPauseEvent();
+    onRemotePause(packet) {
+        const paused = packet[1] === 255;
+        if (packet[0] === DataType.TransferPause) {
+            if (paused !== this.remoteTransferPause) {
+                this.remoteTransferPause = paused;
+                this.emit("transferPause", { by: "remote", paused });
             }
-            else {
-                if (!this.fileMetadataList || this.fileMetadataList.length <= 0)
-                    throw new Error("file metadata list not initialized properly");
-                const pauseAck = new Uint8Array(1);
-                let offset = 0;
-                pauseAck[offset] = DataType.TransferPauseAck;
-                offset++;
-                await this.sendWithBackPressure(pauseAck);
-            }
+            void this.sendWithBackPressure(Uint8Array.of(DataType.TransferPauseAck));
         }
-        else if (pauseType === DataType.FilePause) {
-            const fileId = packet[offset];
-            offset++;
-            if (isPaused === this.remoteFilePause.get(fileId))
-                return;
-            this.remoteFilePause.set(fileId, isPaused);
-            this.emit("filePause", {
-                by: "remote",
-                fileId: fileId,
-                paused: isPaused,
-            });
-            if (this.peerType === PeerType.Sender) {
-                const pauseAck = new Uint8Array(2);
-                pauseAck[0] = DataType.FilePauseAck;
-                pauseAck[1] = fileId;
-                await this.sendWithBackPressure(pauseAck);
-                this.onPauseEvent();
+        else {
+            const fileId = packet[2];
+            if (paused !== !!this.remoteFilePause.get(fileId)) {
+                this.remoteFilePause.set(fileId, paused);
+                if (this.workersFileMap.length)
+                    this.emit("filePause", { by: "remote", fileId, paused });
             }
-            else {
-                if (!this.fileMetadataList || this.fileMetadataList.length <= 0)
-                    throw new Error("file metadata list not initialized properly");
-                const pauseAck = new Uint8Array(1 + 1);
-                let offset = 0;
-                pauseAck[offset] = DataType.FilePauseAck;
-                offset++;
-                pauseAck[offset] = fileId;
-                offset++;
-                await this.sendWithBackPressure(pauseAck);
-            }
+            void this.sendWithBackPressure(Uint8Array.of(DataType.FilePauseAck, fileId));
         }
+        this.onPauseEvent();
     }
     getFileIdWorker(fileId) {
         return this.workersFileMap.find((wfm) => wfm.fileId === fileId)?.worker;
     }
     onPauseEvent() {
-        if (!this.fileMetadataList || this.fileMetadataList.length <= 0)
-            throw new Error("file metadata list not initialized properly");
-        this.fileMetadataList.map(fml => fml.fileId).forEach((fi) => {
-            const workerForId = this.getFileIdWorker(fi);
-            if (!workerForId)
-                throw new Error(`main -> no worker for fileId ${fi} found`);
-            console.log(this.isPaused(fi), "here");
-            if (this.isPaused(fi) === true) {
-                const pauseReq = {
-                    action: WorkerAction.Pause,
-                    payload: { fileId: fi },
-                };
-                workerForId.postMessage(pauseReq);
-            }
-            else if (this.isPaused(fi) === false) {
-                const resumeReq = {
-                    action: WorkerAction.Resume,
-                    payload: { fileId: fi },
-                };
-                workerForId.postMessage(resumeReq);
-            }
-        });
+        if (this.peerType !== PeerType.Sender)
+            return;
+        for (const { worker, fileId } of this.workersFileMap) {
+            worker.postMessage({
+                action: this.interrupted || this.isPaused(fileId) ? WorkerAction.Pause : WorkerAction.Resume,
+                payload: { fileId }
+            });
+        }
     }
     onFileDownload(fileId) {
         return this.fileHandlesForDownload.get(fileId);
@@ -335,11 +365,12 @@ export class PeerTransfer extends TypedEmitter {
             worker: new Worker(new URL("./workers/index.worker.js", import.meta.url), { type: "module" }),
             fileId: fl.fileId
         }));
-        let initWrittenFileIds = new Array(this.workersFileMap.length).fill(false);
+        const initWrittenFileIds = new Array(this.workersFileMap.length).fill(false);
         this.workersFileMap.forEach(async (wfm) => {
             if (!this.unwrappedLocalTransferKey || !this.unwrappedRemoteTransferKey)
                 throw new Error("local, remote transfer keys not properly initialized for workers");
             const { worker, fileId } = wfm;
+            let retrying = false;
             const fileMetadataForId = this.fileMetadataList?.find((fml) => fml.fileId === fileId);
             if (!fileMetadataForId)
                 throw new Error(`Cant find metadata for file with id: ${fileId}`);
@@ -350,7 +381,8 @@ export class PeerTransfer extends TypedEmitter {
                         if (status === "SUCCESS" && result) {
                             if (!result.start)
                                 return;
-                            this.emit("progress", { fileId, progressRatio: 0, speed: 0, timeLeft: 0, of: "Uploading", reset: true });
+                            if (!retrying)
+                                this.emit("progress", { fileId, progressRatio: 0, speed: 0, timeLeft: 0, of: "Uploading", reset: true });
                             const nextChunkReq = {
                                 action: WorkerAction.InitGetChunks,
                                 payload: { fileId: fileId },
@@ -363,7 +395,7 @@ export class PeerTransfer extends TypedEmitter {
                         if (status === "SUCCESS" && result) {
                             const { packet, chunkId, fileId, isLastChunk } = result;
                             this.speedCalc.addSample(packet?.byteLength ?? 0);
-                            if (isLastChunk || chunkId % Math.floor(fileMetadataForId.totalChunks / 100) === 0) {
+                            if (!retrying && (isLastChunk || chunkId % Math.max(1, Math.floor(fileMetadataForId.totalChunks / 100)) === 0)) {
                                 this.emit("progress", {
                                     fileId,
                                     speed: this.speedCalc.getCurrentSpeed(),
@@ -428,6 +460,7 @@ export class PeerTransfer extends TypedEmitter {
                     }
                     case WorkerAction.RetryMissingChunks: {
                         if (status === "SUCCESS" && result) {
+                            retrying = true;
                             const { fileId } = result;
                             const nextChunkReq = {
                                 action: WorkerAction.InitEncryption,
@@ -472,8 +505,10 @@ export class PeerTransfer extends TypedEmitter {
                         if (status === "SUCCESS" && result) {
                             const fileId = result.fileId;
                             initWrittenFileIds[fileId] = true;
-                            if (initWrittenFileIds.every(iwf => iwf))
+                            if (initWrittenFileIds.every(Boolean)) {
+                                this.writableReady = true;
                                 this.onSendData(DataType.FileListMetadataAck);
+                            }
                         }
                         break;
                     }
@@ -560,8 +595,9 @@ export class PeerTransfer extends TypedEmitter {
         });
     }
     onUpdateTransferState(to) {
-        if (this.transferState === to)
+        if (this.transferState >= to)
             return;
+        this.transferState = to;
         switch (to) {
             case TransferState.Start:
                 break;
@@ -580,9 +616,12 @@ export class PeerTransfer extends TypedEmitter {
             case TransferState.FileTrasnferStart:
                 if (!this.fileMetadataList || this.fileMetadataList.length <= 0)
                     return;
-                this.fileMetadataList.forEach((fml) => this.localFilePause.set(fml.fileId, false));
+                this.pc.onicecandidate = null;
                 this.emit("fileInfo", { files: this.fileMetadataList });
                 this.initWorkers();
+                this.onPauseEvent();
+                if (this.background)
+                    this.interrupt();
                 break;
         }
     }
@@ -678,8 +717,7 @@ export class PeerTransfer extends TypedEmitter {
                 break;
             case DataType.FileChunk: {
                 const fileId = data[4];
-                if (this.isPaused(fileId))
-                    break;
+                // Accept chunks already in flight. Only the producer pauses.
                 this.speedCalc.addSample(payload.length);
                 const worker = this.getFileIdWorker(fileId);
                 if (worker) {
@@ -751,21 +789,10 @@ export class PeerTransfer extends TypedEmitter {
             case DataType.FilePause:
                 this.onRemotePause(payload);
                 break;
-            case DataType.TransferPauseAck: {
-                if (this.transferPauseAck)
-                    return;
-                this.transferPauseAck = true;
+            case DataType.TransferPauseAck:
+            case DataType.FilePauseAck:
+                // Legacy clients expect these. Ordered channels need no retry timer.
                 break;
-            }
-            case DataType.FilePauseAck: {
-                let offset = 0;
-                const fileId = data[offset];
-                offset++;
-                if (this.filePauseAck.get(fileId))
-                    return;
-                this.filePauseAck.set(fileId, true);
-                break;
-            }
         }
     }
     async sendLocalPublicKeys() {
@@ -860,9 +887,13 @@ export class PeerTransfer extends TypedEmitter {
     async onFileListMetadataRecieve(payload) {
         if (!this.remoteSigPublicKey || !this.unwrappedRemoteTransferKey)
             throw new Error("Remote Signature public key or/and remote transfer key not initialized properly");
+        if (this.writableReady)
+            return this.onSendData(DataType.FileListMetadataAck);
+        if (this.loadingMetadata)
+            return;
+        this.loadingMetadata = true;
         const metadataList = await verifyDecryptAndDecodeFileMetadata(payload, this.remoteSigPublicKey, this.unwrappedRemoteTransferKey);
         this.fileMetadataList = metadataList;
-        // this.onSendData(DataType.FileListMetadataAck);
         this.onUpdateTransferState(TransferState.FileTrasnferStart);
     }
     async sendAckMessage(ackDataType) {
@@ -876,8 +907,10 @@ export class PeerTransfer extends TypedEmitter {
     }
     async onFileHashRecieve(payload) {
         const outFileId = payload[0];
-        if (this.remoteFileHash.get(outFileId))
+        if (this.remoteFileHash.has(outFileId)) {
+            await this.sendWithBackPressure(Uint8Array.of(DataType.FileHashAck, outFileId));
             return;
+        }
         try {
             if (!this.remoteSigPublicKey || !this.unwrappedRemoteTransferKey)
                 throw new Error("remote public signature key and/or remote transfer key not initialized properly.");
@@ -918,6 +951,9 @@ export class PeerTransfer extends TypedEmitter {
         if (this.sendFailed)
             return;
         this.sendFailed = true;
+        clearTimeout(this.syncTimeout);
+        this.recovery?.stop();
+        this.release?.();
         this.sender?.stop();
         // Leave receiver workers available for downloads of already verified files.
         if (this.peerType === PeerType.Sender) {
@@ -926,31 +962,66 @@ export class PeerTransfer extends TypedEmitter {
         }
         this.emit("error", error instanceof Error ? error : new Error("Transfer failed"));
     }
-    async sendUntilAckTrue(payload, checkAck) {
-        if (this.sendFailed)
-            return;
-        try {
-            if (!this.sender)
-                throw new Error("Transfer channel not initialized");
-            await this.sender.sendUntilAck(payload, checkAck);
+    handleSendError(error) {
+        if (this.active && !this.finished && this.dataChannel?.readyState !== "open") {
+            this.interrupt();
         }
-        catch (error) {
+        else {
             this.failSend(error);
         }
     }
+    async sendUntilAckTrue(payload, checkAck) {
+        // A later bitmap round supersedes the previous completion request.
+        const key = payload[0] + ":" + payload[1];
+        this.pendingAcks.set(key, payload);
+        const done = () => this.pendingAcks.get(key) !== payload || checkAck();
+        while (!this.sendFailed && !done()) {
+            while (this.ready && !this.sendFailed)
+                await this.ready;
+            if (this.sendFailed)
+                break;
+            const sender = this.sender;
+            if (!sender || done())
+                break;
+            try {
+                await sender.sendUntilAck(payload, done);
+            }
+            catch (error) {
+                if (sender !== this.sender || done())
+                    continue;
+                this.handleSendError(error);
+            }
+        }
+        if (this.pendingAcks.get(key) === payload)
+            this.pendingAcks.delete(key);
+    }
     async sendWithBackPressure(data, pause, resume) {
-        if (this.sendFailed)
-            return false;
-        try {
-            if (!this.sender)
-                throw new Error("Transfer channel not initialized");
-            await this.sender.send(data, pause, resume);
-            return true;
+        while (!this.sendFailed) {
+            while (this.ready && !this.sendFailed)
+                await this.ready;
+            if (this.sendFailed)
+                break;
+            const sender = this.sender;
+            if (!sender)
+                return false;
+            try {
+                let blocked = false;
+                try {
+                    await sender.send(data, () => { blocked = true; pause?.(); });
+                }
+                finally {
+                    if (blocked)
+                        resume?.();
+                }
+                return true;
+            }
+            catch (error) {
+                if (sender !== this.sender)
+                    continue;
+                this.handleSendError(error);
+            }
         }
-        catch (error) {
-            this.failSend(error);
-            return false;
-        }
+        return false;
     }
 }
 PeerTransfer.CHUNK_SIZE = 128 * 1024;

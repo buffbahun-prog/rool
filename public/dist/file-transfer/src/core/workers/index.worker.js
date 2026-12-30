@@ -1,6 +1,6 @@
 import { decryptData, encryptData } from "../../crypto/encrypt-decrypt.js";
 import { WorkerAction } from "../../types.js";
-import { createChunkBitmap, getMissingChunks, isBitmapComplete, isChunkReceived, setChunkReceived } from "../../utils/convert.js";
+import { createChunkBitmap, getMissingChunks, isChunkReceived, setChunkReceived } from "../../utils/convert.js";
 import { SHA256 } from "../../utils/hasher.js";
 import { encodeChunksBitmap } from "../peer-transfer.js";
 import { decodeChunkPayload, encodeChunkPayload } from "../transfer.js";
@@ -175,7 +175,6 @@ self.onmessage = async (e) => {
                 if (!isPaused)
                     return;
                 isPaused = false;
-                isBackpressurePaused = false;
                 if (!isPaused && !isBackpressurePaused) {
                     if (resumeResolveer) {
                         resumeResolveer();
@@ -236,6 +235,10 @@ self.onmessage = async (e) => {
                     throw new Error("worker: file writable not initialized.");
                 if (payload.fileId !== fileWritable.metadata.fileId)
                     throw new Error("worker: file with id " + payload.fileId + " not initialized.");
+                // Wait for writes already dispatched on this ordered channel before
+                // reporting gaps, including chunks received immediately before pause.
+                if (writing.size)
+                    await new Promise(resolve => drained.add(resolve));
                 const bitMap = fileWritable.chunksBitMap;
                 const totalChunks = fileWritable.metadata.totalChunks;
                 const packet = encodeChunksBitmap(fileWritable.metadata.fileId, totalChunks, bitMap).buffer;
@@ -267,7 +270,8 @@ self.onmessage = async (e) => {
                 if (payload.fileId !== fileMetadata.fileId)
                     return;
                 fileMetadata.retryBitmap = new Uint8Array(payload.bitmap);
-                fileMetadata.lastChunkIdForRetryBitmap = Math.max(...getMissingChunks(fileMetadata.retryBitmap, fileMetadata.totalChunks));
+                const missing = getMissingChunks(fileMetadata.retryBitmap, fileMetadata.totalChunks);
+                fileMetadata.lastChunkIdForRetryBitmap = missing.at(-1);
                 const response = {
                     action: action,
                     status: "SUCCESS",
@@ -373,6 +377,8 @@ async function fillChunkQueue(fileId, chunkId) {
                     queueHaveChunkResolver = null;
                 }
             }
+            if (chunkId === fileMetadata.lastChunkIdForRetryBitmap)
+                break;
             chunkId++;
         }
     }
@@ -394,8 +400,9 @@ async function popChunkQueue() {
         while (isQueueFillRunning || (bufferQueue.writer - bufferQueue.reader) > 0) {
             if (!isQueuePopRunning)
                 return;
-            await waitForResume();
             await waitForQueueHaveChunk();
+            // Pause can arrive while the queue is empty.
+            await waitForResume();
             const resultPayload = bufferQueue.response[bufferQueue.reader % MAX_QUEUE];
             bufferQueue.reader = bufferQueue.reader + 1;
             if (queueSpaceResolver && (bufferQueue.writer - bufferQueue.reader < MAX_QUEUE)) {
@@ -491,6 +498,10 @@ async function initFileWritabe(metadata, chunkSize) {
     };
     self.postMessage({ action: WorkerAction.InitWritable, status: 'SUCCESS', result: { fileId: metadata.fileId } });
 }
+// A pending write is not a receipt. Retries can race decryption, especially
+// just after reconnecting. Only advertise bytes committed to the writable.
+const writing = new Set();
+const drained = new Set();
 async function decodeDecryptAndWriteToDisk(packet) {
     let chunkId = null;
     try {
@@ -511,8 +522,10 @@ async function decodeDecryptAndWriteToDisk(packet) {
         if (isChunkReceived(fileWritable.chunksBitMap, chunkPayload.chunkId)) {
             return;
         }
-        setChunkReceived(fileWritable.chunksBitMap, chunkPayload.chunkId);
+        if (writing.has(chunkPayload.chunkId))
+            return;
         chunkId = chunkPayload.chunkId;
+        writing.add(chunkId);
         const decryptedChunk = await decryptData(chunkPayload.ciphertext, chunkPayload.iv, remoteTransferKey);
         await fileWritable.writable.write({
             type: "write",
@@ -520,8 +533,9 @@ async function decodeDecryptAndWriteToDisk(packet) {
                 fileWritable.chunkSize,
             data: decryptedChunk,
         });
+        setChunkReceived(fileWritable.chunksBitMap, chunkId);
         fileWritable.bytesWritten += decryptedChunk.length;
-        if (Math.ceil(fileWritable.bytesWritten / fileWritable.chunkSize) % Math.floor(fileWritable.metadata.totalChunks / 100) === 0 || fileWritable.bytesWritten >= fileWritable.metadata.fileSize) {
+        if (Math.ceil(fileWritable.bytesWritten / fileWritable.chunkSize) % Math.max(1, Math.floor(fileWritable.metadata.totalChunks / 100)) === 0 || fileWritable.bytesWritten >= fileWritable.metadata.fileSize) {
             self.postMessage({
                 action: WorkerAction.SetIncomingChunk,
                 status: "SUCCESS",
@@ -532,7 +546,7 @@ async function decodeDecryptAndWriteToDisk(packet) {
                 },
             });
         }
-        if (isBitmapComplete(fileWritable.chunksBitMap)) {
+        if (fileWritable.bytesWritten === fileWritable.metadata.fileSize) {
             fileWritable.writable.close().then(async () => {
                 const file = await fileWritable.fileHandle.getFile();
                 createHash(file, fileWritable.metadata.fileId);
@@ -541,8 +555,14 @@ async function decodeDecryptAndWriteToDisk(packet) {
     }
     catch (err) {
         console.error("error", err);
-        if (fileWritable && chunkId !== null) {
-            setChunkReceived(fileWritable.chunksBitMap, chunkId, true);
+    }
+    finally {
+        if (chunkId !== null)
+            writing.delete(chunkId);
+        if (!writing.size) {
+            for (const resolve of drained)
+                resolve();
+            drained.clear();
         }
     }
 }
