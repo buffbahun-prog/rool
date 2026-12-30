@@ -1,0 +1,163 @@
+import { colors } from "./court.js";
+import { roll, tilt } from "./engine.js";
+import { host } from "./host.js";
+import { PadLink } from "./link.js";
+document.title = "Tilt Rally · Rool";
+const el = (id) => document.getElementById(id);
+const code = el("padCode");
+const join = el("joinPad");
+const invite = new URL(location.href).searchParams.get("pad");
+if (invite && /^[a-z0-9]{5}$/i.test(invite)) {
+    code.value = invite.toUpperCase();
+    join.focus();
+}
+el("offline").textContent = "Connect to the internet to pair controllers.";
+let pairing = false;
+function connectivity() {
+    for (const id of ["joinPad", "solo", "versus"]) {
+        el(id).disabled = pairing || !navigator.onLine;
+    }
+}
+connectivity();
+window.addEventListener("online", connectivity);
+window.addEventListener("offline", connectivity);
+function show(id) {
+    document.body.classList.add("playing");
+    el("gameMenu").hidden = true;
+    el("gameExit").hidden = false;
+    el(id).hidden = false;
+}
+function start(count) {
+    show("court");
+    host(count);
+}
+el("solo").onclick = () => start(1);
+el("versus").onclick = () => start(2);
+function controller(link) {
+    const range = el("touchAxis");
+    const help = el("motionHelp");
+    const enable = el("tiltOn");
+    const indicator = el("gauge").firstElementChild;
+    let kind = "idle";
+    let neutral;
+    let orientation = 0, value = 0, seq = 0, last = 0, lastSent = NaN, attempt = 0;
+    let timeout = 0;
+    function transmit(force = false) {
+        const now = performance.now();
+        if (!force && (now - last < 30 || (value === lastSent && now - last < 250)))
+            return;
+        last = now;
+        lastSent = value;
+        const axis = kind === "tilt" ? tilt(value) : value;
+        indicator.style.left = (50 + 40 * axis) + "%";
+        link.send(JSON.stringify([++seq, document.hidden ? "idle" : kind, value]));
+    }
+    function motion(e) {
+        if (e.gamma === null || e.beta === null || !Number.isFinite(e.gamma) || !Number.isFinite(e.beta))
+            return;
+        const rotation = screen.orientation?.angle ?? window.orientation ?? 0;
+        const angle = roll(e.beta, e.gamma, rotation);
+        if (neutral === undefined || rotation !== orientation) {
+            clearTimeout(timeout);
+            neutral = angle;
+            orientation = rotation;
+            kind = "tilt";
+            help.textContent = "Tilt left or right to steer. Hold flat and tap Recenter to reset.";
+            enable.textContent = "Recenter";
+        }
+        value = angle - neutral;
+    }
+    function stopMotion() {
+        attempt++;
+        clearTimeout(timeout);
+        window.removeEventListener("deviceorientation", motion);
+        enable.textContent = "Enable tilt";
+    }
+    function touch() {
+        stopMotion();
+        kind = "touch";
+        value = Number(range.value) / 100;
+        help.textContent = "Touch control active. Drag the slider to steer.";
+        transmit(true);
+    }
+    range.oninput = () => {
+        if (kind !== "touch")
+            touch();
+        value = Number(range.value) / 100;
+    };
+    el("touchOn").onclick = touch;
+    enable.onclick = async () => {
+        stopMotion();
+        const current = attempt;
+        neutral = undefined;
+        kind = "idle";
+        value = 0;
+        transmit(true);
+        help.textContent = "Hold the phone flat and still…";
+        const fallback = () => {
+            if (current !== attempt)
+                return;
+            touch();
+            help.textContent = "Tilt unavailable. Drag the slider to play or allow motion and try again.";
+        };
+        try {
+            const sensor = window.DeviceOrientationEvent;
+            if (!sensor || (sensor.requestPermission && await sensor.requestPermission() !== "granted"))
+                return fallback();
+            if (current !== attempt)
+                return;
+            window.addEventListener("deviceorientation", motion);
+            timeout = window.setTimeout(fallback, 3000);
+        }
+        catch {
+            fallback();
+        }
+    };
+    const timer = setInterval(() => transmit(), 1000 / 30);
+    const visibility = () => transmit(true);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+        stopMotion();
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", visibility);
+    };
+}
+el("padForm").onsubmit = e => {
+    e.preventDefault();
+    if (pairing)
+        return;
+    pairing = true;
+    connectivity();
+    el("joinStatus").textContent = "Connecting to the court…";
+    let cleanup;
+    function failed() {
+        cleanup?.();
+        pairing = false;
+        document.body.classList.remove("playing");
+        el("gameMenu").hidden = false;
+        el("gameExit").hidden = el("pad").hidden = true;
+        el("joinStatus").textContent = "Connection lost. Check the code or request a new one on the laptop.";
+        connectivity();
+    }
+    const link = new PadLink(() => {
+        show("pad");
+        cleanup = controller(link);
+    }, raw => {
+        let data;
+        try {
+            data = JSON.parse(raw);
+        }
+        catch {
+            return;
+        }
+        if (!Array.isArray(data) || ![0, 1].includes(data[0]) || typeof data[1] !== "string")
+            return;
+        el("playerName").textContent = data[0] === 0 ? "P1 · Bottom" : "P2 · Top";
+        el("pad").style.setProperty("--player", colors[data[0]]);
+        el("padState").textContent = data[1];
+    }, failed);
+    window.addEventListener("pagehide", () => { cleanup?.(); link.close(); }, { once: true });
+    void link.join(code.value.toUpperCase()).catch(() => { link.close(); failed(); });
+};
+window.addEventListener("pageshow", e => { if (e.persisted)
+    location.reload(); });

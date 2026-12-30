@@ -1,6 +1,11 @@
 import "./pwa.js";
 const params = new URLSearchParams(location.search);
-if (params.has("clipboard")) {
+if (params.has("rally")) {
+    document.getElementById("transferLanding").hidden = true;
+    document.getElementById("rally").classList.remove("hidden");
+    await import("./game/index.js");
+}
+else if (params.has("clipboard")) {
     document.getElementById("transferLanding").hidden = true;
     document.getElementById("clipboard").classList.remove("hidden");
     await import("./clipboard.js");
