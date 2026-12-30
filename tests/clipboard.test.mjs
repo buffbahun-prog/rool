@@ -53,3 +53,31 @@ test("no delivery without receipt and no stale send after disconnect", async () 
     assert.equal(a.paired,false);
     await assert.rejects(a.send("ended"),/disconnected/);
 });
+
+test("concurrent messages tie and a reply advances past the last received message", async () => {
+    const {links:[a,b]} = await fixture();
+    const orders = [];
+    const track = id => orders.push(id);
+    await Promise.all([a.send("one", track), b.send("two", track)]);
+    await a.send("three", track);
+    await a.send("four", track);
+    await b.send("five", track);
+    assert.deepEqual(orders,[1,1,2,3,4]);
+});
+
+test("typing is separate from messages and stale presence cannot restart the animation", async () => {
+    const key = await generateTemporaryTransferKey();
+    const frames = [], states = [];
+    const a = new ClipboardLink(assert.fail);
+    const b = new ClipboardLink(assert.fail, active => states.push(active));
+    const channel = {readyState:"open",send:packet=>frames.push(packet.subarray(1))};
+    a.connect(channel,key,key);
+    b.connect(channel,key,key);
+    await a.write(3,1);
+    await a.write(4,2);
+    for (const packet of [frames[0], frames[1], frames[0]]) {
+        assert.equal(packet.length,33);
+        await b.receive(packet);
+    }
+    assert.deepEqual(states,[true,false]);
+});

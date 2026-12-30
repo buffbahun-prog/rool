@@ -1,16 +1,25 @@
 import { encryptData, decryptData } from "../crypto/encrypt-decrypt.js";
 import { DataType } from "../types.js";
 export const clipLimit = 48 * 1024;
-const TEXT = 1, RECEIPT = 2;
+const TEXT = 1, RECEIPT = 2, TYPING = 3, IDLE = 4;
 const encoder = new TextEncoder();
 // One outstanding send per direction. The acknowledgement means the other
 // page received the text, not that it wrote to the system clipboard.
 export class ClipboardLink {
-    constructor(show) {
+    constructor(show, typing) {
         this.show = show;
+        this.typing = typing;
         this.label = "rool-clipboard-v1";
         this.sequence = 0;
         this.lastReceived = 0;
+        this.presence = 0;
+        this.lastPresence = 0;
+    }
+    indicate(active) {
+        if (!this.channel)
+            return;
+        // Best effort only. No text, character counts or receipts.
+        void this.write(active ? TYPING : IDLE, ++this.presence).catch(() => { });
     }
     get paired() { return !!this.local; }
     connect(channel, local, remote) {
@@ -46,10 +55,13 @@ export class ClipboardLink {
         packet.set(ciphertext, 1 + iv.length);
         channel.send(packet);
     }
-    async send(text) {
+    async send(text, queued) {
         if (!text || this.pending)
             throw new Error("Enter text and wait for the previous delivery.");
+        // Logical clock keeps replies after the messages they answer, even
+        // when the devices disagree about wall time.
         const id = ++this.sequence;
+        queued?.(id);
         return new Promise((resolve, reject) => {
             const done = (error) => {
                 if (id !== this.pending?.id)
@@ -74,13 +86,20 @@ export class ClipboardLink {
         if (channel !== this.channel)
             return;
         const id = new DataView(plain.buffer, plain.byteOffset).getUint32(1);
-        if (plain[0] === RECEIPT && plain.length === 5) {
+        if ((plain[0] === TYPING || plain[0] === IDLE) && plain.length === 5) {
+            if (id > this.lastPresence) {
+                this.lastPresence = id;
+                this.typing?.(plain[0] === TYPING);
+            }
+        }
+        else if (plain[0] === RECEIPT && plain.length === 5) {
             if (this.pending?.id === id)
                 this.pending.done();
         }
         else if (plain[0] === TEXT && plain.length > 5 && id > this.lastReceived) {
             this.lastReceived = id;
-            this.show(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(plain.subarray(5)));
+            this.sequence = Math.max(this.sequence, id);
+            this.show(new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(plain.subarray(5)), id);
             await this.write(RECEIPT, id);
         }
     }

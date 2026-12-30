@@ -212,16 +212,73 @@ li { background: var(--panel); border-radius: 6px; padding: 12px; margin-bottom:
 .clipLink:hover { border-color: var(--red) }
 .clipLink strong { color: var(--paper) }
 .clipLink span { color: var(--red); margin-left: auto; font-size: 1.6rem }
-#clipboard { text-align: left }
+section#clipboard { text-align: left }
 #clipboard .speedLink { margin: 0 0 24px }
 #clipForm { border-top: 1px solid var(--line); margin-top: 28px; padding-top: 20px }
 #clipNumber { color: var(--red) }
-.clipRow { display: flex; align-items: center; justify-content: space-between; gap: 8px }
-#clipboard textarea { margin-top: 8px; width: 100%; resize: vertical; background: var(--panel); border: 1px solid #52515a; color: var(--paper); border-radius: 6px; font: inherit; padding: 12px }
-#clipSend { margin-top: 8px }
 #clipEnd { margin-top: 16px }
-#clipBoard { margin-bottom: 8px; padding-bottom: 16px; border-bottom: 1px solid var(--line) }
 @media (max-width: 500px) {
   .clipLink { display: grid; grid-template-columns: 1fr auto; gap: 0 }
   .clipLink span { grid-column: 2; grid-row: 1 / 3 }
 }
+
+body.inChat { padding: 0; overflow: hidden; background: #08080c }
+.inChat :is(header, footer, #offline), .inChat #clipboard > :not(#clipBoard) { display: none }
+.inChat #clipboard { border: 0; padding: 0; max-width: 820px }
+#clipBoard {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  position: fixed;
+  inset: var(--chat-top, 0px) 0 auto;
+  margin: auto;
+  max-width: 820px;
+  height: 100vh;
+  height: var(--chat-height, 100dvh);
+  background: var(--ink);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.chatHead, .composer, .bubbleMeta { display: flex; align-items: center; gap: 10px }
+.chatHead { padding: calc(12px + env(safe-area-inset-top)) 18px 12px; border-bottom: 1px solid var(--line); background: var(--panel) }
+.chatHead img { border-radius: 8px }
+.chatHead div { flex: 1 }
+.chatHead strong { font: 400 1.25rem Anton, sans-serif; text-transform: uppercase; letter-spacing: .04em }
+#chatState { display: block; font-size: .77rem; color: #87eec2 }
+#chatState::before { content: ""; display: inline-block; background: currentColor; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px }
+#chatState.waiting { color: #ffc864 }
+#clipBoard button { min-height: 44px; padding: 0 12px; font-size: .88rem }
+#chatLeave { color: #ff9487; border-color: #813c36 }
+#clipClear { background: transparent; border-color: transparent; color: var(--muted) }
+.thread { position: relative; min-height: 0 }
+#messages { height: 100%; overflow-y: auto; overscroll-behavior: contain; padding: 20px clamp(12px,3vw,28px); scrollbar-width: thin }
+#chatEmpty { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; pointer-events: none; color: var(--red) }
+#chatEmpty strong { margin-top: 12px; color: var(--paper); font-size: 1.3rem }
+#chatEmpty p { margin: 6px 0; font-size: .91rem }
+.bubble { width: fit-content; max-width: min(86%, 590px); margin-bottom: 14px; padding: 12px 15px 4px; color: var(--paper); background: #25252e; border-radius: 17px 17px 17px 4px }
+.bubble.mine { background: #ff664e; color: var(--ink); margin-left: auto; border-radius: 17px 17px 4px 17px }
+.messageText { text-align: start; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; line-height: 1.42; max-height: 36dvh; overflow-y: auto }
+.bubbleMeta { gap: 8px; font-size: .73rem; flex-wrap: wrap; color: #c8c8d2; line-height: 1.25 }
+.mine .bubbleMeta { color: #451e18 }
+.bubbleMeta time { font-variant-numeric: tabular-nums }
+#clipBoard .bubbleMeta button { margin-left: auto; min-height: 40px; padding: 0 2px; background: none; color: inherit; border: 0; font-size: .78rem; text-decoration: underline; text-underline-offset: 3px }
+#chatJump { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); white-space: nowrap; box-shadow: 0 3px 16px #000a }
+.chatFoot { border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)) }
+#clipSent:not(:empty) { color: #ffc864; font-size: .84rem; padding-bottom: 8px }
+.composer { align-items: flex-end; background: var(--panel); padding: 5px; border: 1px solid #464651; border-radius: 24px; gap: 4px }
+.composer:focus-within { border-color: var(--red) }
+#clipPaste { color: var(--paper); border: none; border-radius: 21px }
+#clipDraft { color: inherit; background: transparent; outline: 0; resize: none; min-width: 0; flex: 1; border: 0; padding: 10px 2px; font: inherit; height: 44px; max-height: min(26dvh, 150px) }
+#clipSend { background: var(--red); border: none; border-radius: 50%; color: var(--ink); width: 44px; display: grid; place-content: center }
+@media (max-width: 480px) {
+  .chatHead { padding-inline: 9px; gap: 4px }
+  .chatHead img { width: 30px; height: 30px; margin-right: 4px }
+  .chatFoot { padding-inline: 8px }
+  #clipBoard button { padding-inline: 9px }
+  .bubbleMeta { gap: 6px }
+}
+#manualInvite { width: 100%; padding: 10px; margin-top: 12px }
+#typing { font-size: .85rem; color: var(--muted); padding: 0 10px 8px }
+#typing i { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--red); margin-left: 4px; animation: chatPulse 1s ease-in-out infinite }
+#typing i:nth-child(2) { animation-delay: .15s }
+#typing i:nth-child(3) { animation-delay: .3s }
+@keyframes chatPulse { 0%,60%,100% { transform: translateY(0); opacity: .55 } 30% { transform: translateY(-4px); opacity: 1 } }
+@media (prefers-reduced-motion: reduce) { #typing i { animation: none } }
