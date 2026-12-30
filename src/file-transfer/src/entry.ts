@@ -1,17 +1,36 @@
 import "./pwa";
+import { destination, parseInvitation } from "./invitation";
 
-const params = new URLSearchParams(location.search);
-if (params.has("rally")) {
-    document.getElementById("transferLanding")!.hidden = true;
-    document.getElementById("rally")!.classList.remove("hidden");
+const current = destination(new URLSearchParams(location.search));
+const el = (id: string) => document.getElementById(id)!;
+if (current === "Speed test") el("speedLink").hidden = true;
+else el("nav" + current).setAttribute("aria-current", "page");
+
+for (const field of document.querySelectorAll<HTMLInputElement>("input.pin")) {
+    field.addEventListener("input", () => field.setCustomValidity(""));
+    field.addEventListener("paste", event => {
+        const text = event.clipboardData?.getData("text");
+        if (!text) return;
+        event.preventDefault();
+        const {code, target} = parseInvitation(text, current, location.origin);
+        field.value = code ?? "";
+        field.dispatchEvent(new Event("input"));
+        if (!code) {
+            field.setCustomValidity(target ? "Open this link in " + target + "." : "Enter a five-character code.");
+            field.reportValidity();
+        }
+    });
+}
+
+if (current !== "Files") el("transferLanding").hidden = true;
+if (current === "Games") {
+    el("rally").classList.remove("hidden");
     await import("./game/index.js");
-} else if (params.has("clipboard")) {
-    document.getElementById("transferLanding")!.hidden = true;
-    document.getElementById("clipboard")!.classList.remove("hidden");
+} else if (current === "Chat") {
+    el("clipboard").classList.remove("hidden");
     await import("./clipboard.js");
-} else if (params.has("benchmark")) {
-    document.getElementById("transferLanding")!.hidden = true;
-    document.getElementById("bench")!.classList.remove("hidden");
+} else if (current === "Speed test") {
+    el("bench").classList.remove("hidden");
     await import("./benchmark/index.js");
 } else {
     await import("./index.js");

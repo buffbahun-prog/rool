@@ -199,6 +199,7 @@ export interface TransferEvents {
     fileId: number;
   };
 
+  fileReady: {fileId: number};
   isFileValid: {
     fileId: number;
     isValid: boolean;

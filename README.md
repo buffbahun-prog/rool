@@ -1,10 +1,14 @@
 # Rool
 
-A single-page file transfer app. Open Rool on both devices, choose **Send files** on one and **Receive files** on the other, then compare the safety codes.
+Rool connects devices for **Files**, **Chat** and **Games**. Speed test and Help are in the footer.
+
+## Files
+
+Choose **Send files** or drag files onto that button. Review the selection and choose **Create link and code**. On the other device, open the link or choose **Receive files** and enter the code. Compare the safety codes before confirming on both devices. Save verified files before leaving. For multiple files, use **Save selected** or save them individually if your browser blocks multiple downloads.
 
 ## Chat & clipboard
 
-Open **Chat & clipboard** or visit `/?clipboard`. Create a private two-device room. **Copy link** copies an invitation such as `/?clipboard&roomCode=ABCDE`. **Share link** opens the device share sheet when available. The invitation fills in the code. The guest chooses **Join chat room** and both people confirm matching safety numbers. A file transfer link still uses `/?roomCode=ABCDE`.
+Open **Chat** or visit `/?clipboard`. Create a private two-device room. **Copy link** copies an invitation such as `/?clipboard&roomCode=ABCDE`. **Share link** opens the device share sheet when available. The invitation fills in the code. The guest chooses **Join chat** and both people confirm matching safety numbers. A file transfer link still uses `/?roomCode=ABCDE`.
 
 Type or paste at the bottom and press Send or Enter. Shift+Enter adds a line break. Every bubble has a local timestamp and a Copy button. Delivered means the other page received the message. Concurrent messages use a shared logical order with the host first on ties. The typing indicator uses encrypted start and stop signals without draft text. It expires automatically.
 
@@ -24,7 +28,7 @@ Either device can pause an individual file or the whole transfer. Resume each pa
 
 Hiding an active transfer suspends the sender. Reopen the same tab or app on both devices with internet access. They rejoin the same Durable Object room and negotiate a new WebRTC channel using signed connection descriptions. The transfer keeps its workers and received-chunk bitmap, then checks for missing chunks before verification. Manual pauses stay in effect.
 
-Both devices must have this version. Recovery requires the original running sessions, including their in-memory keys. A reload, force-quit or OS eviction requires pairing again. Use **End session** to leave a transfer if the other device cannot return.
+Both devices must have this version. Recovery requires the original running sessions, including their in-memory keys. A reload, force-quit or OS eviction requires pairing again. Use **End transfer** to leave a transfer if the other device cannot return.
 
 ## Development
 
@@ -43,10 +47,10 @@ To check offline support, load the app once, go offline in browser developer too
 
 ## Speed test
 
-Open **Speed test** under Send and Receive, or navigate to `/?benchmark`. Pick 8, 32 or 64 MiB. Samples are generated in the browser. No personal files are needed. Keep both screens open. Hiding the page cancels a test, and each run times out after ten minutes.
+Open **Speed test** in the footer, or navigate to `/?benchmark`. Pick 8, 32 or 64 MiB. Samples are generated in the browser. No personal files are needed. Keep both screens open. Hiding the page cancels a test, and each run times out after ten minutes.
 
-- **Test this device** works offline after the app is cached. A worker times each operation separately. Generated file reads use 8 MiB slices. SHA-256 and AES-GCM process the same amount of data in memory using Rool's implementations. Browser storage writes use 128 KiB chunks and include closing the writable. The subsequent read can benefit from browser or OS caching.
-- **Host a test** on one device. On the other, open Speed test, enter the host's room code and choose **Join test**. Compare the safety codes before confirming on both devices. Pairing uses the existing signaling service. Two passes each send the host's selected size plus protocol overhead.
+- **This device** works offline after the app is cached. A worker times each operation separately. Generated file reads use 8 MiB slices. SHA-256 and AES-GCM process the same amount of data in memory using Rool's implementations. Browser storage writes use 128 KiB chunks and include closing the writable. The subsequent read can benefit from browser or OS caching.
+- Choose **File transfer** on both devices and select **Create test room** on one. On the other, open Speed test, enter the host's room code and choose **Join test**. Compare the safety codes before confirming on both devices. Pairing uses the existing signaling service. Two passes each send the host's selected size plus protocol overhead.
 - The host measures raw ordered WebRTC until the receiver acknowledges all bytes. The second pass starts before file metadata and ends when the host receives confirmation of the receiver's SHA-256 check. This includes worker startup, encryption, transfer, decryption, storage and verification. Pairing and saving to Downloads are excluded. Both screens show the same host timings.
 
 Peak send queue measures the channel's buffered bytes after sends in each pass. Page JS heap is sampled every 100 ms where supported. It excludes worker and native allocations and is only an estimate. **Save JSON** exports local results without room codes, addresses or file names. Missing metrics are null.
@@ -55,7 +59,7 @@ For comparisons, use the same devices, direction, network and size. Run three ti
 
 ## Network diagnostics (V2)
 
-Open Speed test and check **Network diagnostics · V2** on **both** devices. Host on the laptop and join on the phone. Confirm the safety codes and leave both screens awake. The guest sends automatically on reverse passes. Save JSON on either device to get results for both directions. Each export describes that device's own ICE paths and control-channel latency.
+Open Speed test and choose **Network diagnostics** on **both** devices. Host on the laptop and join on the phone. Confirm the safety codes and leave both screens awake. The guest sends automatically on reverse passes. Save JSON on either device to get results for both directions. Each export describes that device's own ICE paths and control-channel latency.
 
 This optional transport test uses fixed sizes independent of the ordinary sample selector. It sends up to 1,816 MiB of generated payload plus overhead across both directions. Use an unmetered network. Allow several minutes. A stalled pass times out after 90 seconds and the whole diagnostic session after 30 minutes. Cancel to stop early and export completed passes.
 
@@ -78,7 +82,7 @@ Only normal file transfers use this scheduler. The original speed test retains i
 
 ## Tilt Rally
 
-Open **Tilt Rally** on the laptop or visit `/?rally`. Choose **Solo** for one phone or **Versus** for two. Each paddle has its own five-character code. Open Tilt Rally on each phone and enter the matching code, or use **Copy link** on the laptop and open that invitation on the phone. Keep the codes private. A controller code grants control of one paddle only.
+Open **Games** on the laptop or visit `/?games`. Existing `/?rally` links still work. Choose **Solo** for one phone or **Versus** for two. Each paddle has its own five-character code. Open Games on each phone and enter the matching code, or use **Copy link** on the laptop and open that invitation on the phone. Keep the codes private. A controller code grants control of one paddle only.
 
 Hold the phone nearly flat with the screen facing up. Tap **Enable tilt** and allow orientation access if prompted. Tilt left or right to move across the court. Use **Recenter** to reset neutral, or use the slider if motion is unavailable. Serve from the laptop once everyone is ready.
 

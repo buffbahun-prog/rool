@@ -24,6 +24,7 @@ const codeField = el("clipCode");
 const param = new URL(location.href).searchParams.get("roomCode");
 if (param && /^[a-z0-9]{5}$/i.test(param)) {
     codeField.value = param.toUpperCase();
+    el("startChat").hidden = true;
     button("clipJoin").focus();
 }
 function offerInvite(room) {
@@ -100,15 +101,16 @@ function finish(message) {
     peer?.endClipboard();
     clear();
     showTyping(false);
-    document.body.classList.remove("inChat");
+    document.body.classList.remove("inChat", "inSession");
+    el("chatStep").textContent = "Chat ended";
     invite.hidden = true;
     number.textContent = "";
     number.hidden = confirm.hidden = el("clipBoard").hidden = true;
     status.textContent = message;
-    end.textContent = "Pair again";
-    end.onclick = () => location.reload();
+    end.textContent = "Back to chat";
+    end.onclick = () => location.replace("/?clipboard");
 }
-function fail() { finish("Could not connect. Check the room code and open Chat & clipboard on both devices."); }
+function fail() { finish("Could not connect. Check the code and open Chat on both devices."); }
 function wait(message, seconds = 45) {
     if (ended)
         return;
@@ -119,15 +121,20 @@ function wait(message, seconds = 45) {
 async function pair(host) {
     if (peer || ended)
         return;
+    document.body.classList.add("inSession");
     el("clipSetup").hidden = true;
+    el("chatStep").hidden = false;
+    el("chatStep").textContent = host ? "Invite someone" : "Join chat";
+    window.scrollTo(0, 0);
     end.hidden = false;
-    wait(host ? "Creating clipboard room…" : "Joining clipboard room…");
+    wait(host ? "Starting chat…" : "Joining chat…");
     const rtc = peer = new PeerTransfer(host ? PeerType.Sender : PeerType.Reciever, [], undefined, link);
     rtc.on("error", error => finish(error.message));
     rtc.on("safetyCode", ({ value }) => {
         if (ended || link.paired)
             return;
-        wait("Compare the safety codes on both devices. End the session if they differ.", 180);
+        el("chatStep").textContent = "Compare codes";
+        wait("Continue only if both devices show this safety code.", 180);
         number.textContent = value;
         number.hidden = confirm.hidden = false;
         confirm.onclick = () => {
@@ -166,7 +173,7 @@ async function pair(host) {
         ws.on("error", fail);
         ws.on("answer", p => {
             number.hidden = invite.hidden = true;
-            wait("Opening peer connection…");
+            wait("Connecting devices…");
             void rtc.setAnswer(p.value).catch(fail);
         });
         ws.on("recieverCandidates", p => void rtc.addRemoteCandidate(p.value).catch(fail));
@@ -180,7 +187,7 @@ async function pair(host) {
         await rtc.initWRTC();
         if (ended)
             return;
-        wait("Share a link or enter this room code on the other device.", 300);
+        wait("Open the link on the other device or enter this code in Chat.", 300);
         offerInvite(room);
         number.textContent = room;
         number.hidden = false;
@@ -191,7 +198,7 @@ async function pair(host) {
         const ws = socket = new RecieverWS();
         ws.on("error", fail);
         ws.on("offer", p => {
-            wait("Opening peer connection…");
+            wait("Connecting devices…");
             void rtc.setOffer(p.value).catch(fail);
         });
         ws.on("senderCandidates", p => void rtc.addRemoteCandidate(p.value).catch(fail));
@@ -265,8 +272,7 @@ el("chatLeave").onclick = () => {
     if (window.confirm("Leave and clear this chat on both connected devices?"))
         finish("Session ended.");
 };
-end.onclick = () => finish("Session ended.");
-el("clipBack").onclick = () => finish("Session ended.");
+end.onclick = () => location.replace("/?clipboard");
 window.addEventListener("pagehide", () => finish("Session ended."));
 document.addEventListener("visibilitychange", () => { if (document.hidden)
     stopTyping(); if (!ended)

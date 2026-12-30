@@ -7,7 +7,7 @@ function updateConnection() {
     const network = document.getElementById("network");
     network.textContent = navigator.onLine ? "Online" : "Offline";
     network.classList.toggle("disconnected", !navigator.onLine);
-    for (const id of ["roomJoinBtn", "createRoomBtn"]) {
+    for (const id of ["roomJoinBtn", "localFileUploadNextBtn"]) {
         const button = document.getElementById(id);
         button.disabled = !navigator.onLine || button.dataset.busy === "true";
     }

@@ -191,7 +191,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
     return (!!this.fileMetadataList || !!this.clipboard?.paired) && !this.sendFailed;
   }
 
-  private get finished() {
+  get finished() {
     return this.fileMetadataList?.every(({fileId}) => this.peerType === PeerType.Sender
       ? this.filesHashAck.get(fileId) : this.fileHandlesForDownload.has(fileId));
   }
@@ -646,6 +646,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
                     if (status === "SUCCESS" && result) {
                         const {fileId, fileName} = result;
                         this.fileHandlesForDownload.set(fileId, fileName);
+                        this.emit("fileReady", {fileId});
                         if (this.finished) this.stopParallel();
                     }
                     break;
@@ -921,9 +922,6 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
                     }
                 }
                 worker.postMessage(hashReq);
-                this.emit("fileUploadComplete", {
-                    fileId: fileId,
-                })
                 return;
             }
 
@@ -941,7 +939,10 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
         }
         case DataType.FileHashAck: {
             const fileId = data[0];
+            if (this.filesHashAck.get(fileId) !== false) break;
+            // The peer still needs the hash after the last chunk arrives.
             this.filesHashAck.set(fileId, true);
+            if (!this.probe) this.emit("fileUploadComplete", {fileId});
             if (this.finished) this.stopParallel();
             break;
         }

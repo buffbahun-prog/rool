@@ -19,11 +19,18 @@ const report = {
     rawPeakQueueBytes: null as number | null, filePeakQueueBytes: null as number | null,
     measurements: [] as {label: string, ms: number, MiBps: number}[],
 };
-const network = el("networkTest") as HTMLInputElement;
-network.onchange = () => {
-    el("networkHelp").hidden = !network.checked;
-    el("basicHelp").hidden = network.checked;
-};
+const testMode = el("testMode") as HTMLElement & {value: string};
+const diagnostics = () => testMode.value === "network";
+function showOptions() {
+    const local = testMode.value === "local";
+    el("networkHelp").hidden = !diagnostics();
+    el("basicHelp").hidden = testMode.value !== "pair";
+    el("localHelp").hidden = el("localRun").hidden = !local;
+    el("pairedTest").hidden = local;
+    el("sizeLabel").hidden = diagnostics();
+}
+testMode.onchange = showOptions;
+showOptions();
 let transport: Transport | undefined;
 let setupTimer = 0;
 const trials: Result[] = [];
@@ -112,6 +119,7 @@ async function clean() {
 async function finish(message: string, success = false) {
     if (!running) return;
     running = false;
+    document.body.classList.remove("inSession");
     clearTimeout(timer);
     clearTimeout(setupTimer);
     if (transport && success) setTimeout(() => transport?.stop(), 2000);
@@ -171,7 +179,7 @@ async function pair(host: boolean) {
         row("Peak send queue", (filePeak / MiB).toFixed(2) + " MiB", "Verified file");
         void finish("Verified · " + probe.size + " MiB per pass", true);
     });
-    if (network.checked) {
+    if (diagnostics()) {
         transport = new Transport(host, {
             status(text) {
                 clearTimeout(setupTimer);
@@ -209,7 +217,7 @@ async function pair(host: boolean) {
         ws.on("error", fail);
         ws.on("roomCreate", ({code}) => {
             if (!running) return;
-            stage("Open Speed test on the other device" + (transport ? ", enable Network diagnostics" : "") +
+            stage("Open Speed test on the other device" + (transport ? ", choose Network diagnostics" : ", choose File transfer") +
                 " and join with this code.", "No guest joined. Create a new room.", 180);
             number.textContent = code;
         });
@@ -243,17 +251,19 @@ async function pair(host: boolean) {
 
 function start(mode: "local" | "host" | "join") {
     running = true;
+    document.body.classList.add("inSession");
     report.mode = mode;
     report.sizeMiB = Number((el("sampleSize") as HTMLElement & {value: string}).value);
     el("setup").hidden = true;
     reset.hidden = false;
-    reset.focus();
+    el("benchStatus").tabIndex = -1;
+    el("benchStatus").focus();
     reset.onclick = () => void finish("Test cancelled.");
     if (mode === "local") stage("Opening storage and starting the test worker…", "Storage or worker startup timed out.");
     else stage(mode === "host" ? "Creating room…" : "Preparing secure connection…", "Pairing timed out. Check your connection and retry.");
     sampleHeap();
     sampling = window.setInterval(sampleHeap, 100);
-    timer = window.setTimeout(() => fail("Test timed out. Please try again."), mode !== "local" && network.checked ? 1800000 : 600000);
+    timer = window.setTimeout(() => fail("Test timed out. Please try again."), mode !== "local" && diagnostics() ? 1800000 : 600000);
     (mode === "local" ? local() : pair(mode === "host")).catch(fail);
 }
 
