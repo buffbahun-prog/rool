@@ -5,6 +5,7 @@ import { MiB, chunk, sizes } from "./sample";
 const START = 240, BLOCK = 241, RECEIVED = 242, VERIFIED = 243, REPORT = 244;
 
 export class Probe {
+    readonly label = "rool-speed-v1";
     private channel!: RTCDataChannel;
     private sender!: ChannelSender;
     private phase: "idle" | "raw" | "file" | "verified" | "done" = "idle";

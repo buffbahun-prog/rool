@@ -6,6 +6,7 @@ export class Probe {
         this.size = size;
         this.status = status;
         this.complete = complete;
+        this.label = "rool-speed-v1";
         this.phase = "idle";
         this.remaining = 0;
         this.started = 0;
