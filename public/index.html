@@ -1,498 +1,152 @@
 <!doctype html>
 <html lang="en">
-  <head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#091522">
+  <meta name="description" content="Send files directly between devices with Rool. Pair with a five-character code and verify the connection before transferring.">
+  <title>Rool · File transfer</title>
+  <link rel="icon" href="/assets/icon.svg">
+  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/dist/file-transfer/src/index.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="/assets/icon.svg" width="42" height="42" alt="">Rool</div>
+    <button id="install" hidden>Install app</button>
+  </header>
+  <main>
+    <p id="offline" role="status" hidden>You're offline. You can select files now. Reconnect to create or join a room.</p>
+    <section id="transferLanding">
+      <svg class="devices" viewBox="0 0 320 144" fill="none" aria-hidden="true">
+        <g stroke="#274959" stroke-dasharray="3 6">
+          <ellipse cx="160" cy="77" rx="150" ry="46" transform="rotate(-10 160 77)"/>
+          <ellipse cx="160" cy="77" rx="150" ry="46" transform="rotate(10 160 77)"/>
+        </g>
+        <circle cx="40" cy="66" r="3" fill="#55e4d4"/><circle cx="282" cy="118" r="3" fill="#91afff"/>
+        <g stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
+          <g stroke="#55e4d4" fill="#0e2331">
+            <rect x="56" y="43" width="100" height="64" rx="7"/>
+            <path d="M45 107h122l-7 8H52z"/>
+            <path d="M95 60h14l9 9v21H95zM109 60v9h9M101 77h11m-11 6h7"/>
+          </g>
+          <g stroke="#91afff" fill="#101f37">
+            <rect x="218" y="29" width="48" height="87" rx="8"/>
+            <path d="M237 37h10m-12 70h14m-18-36 8 8 15-16"/>
+          </g>
+          <path d="M170 65h35l-7-7m7 7-7 7" stroke="#55e4d4"/>
+          <path d="M205 83h-35l7 7m-7-7 7-7" stroke="#91afff"/>
+        </g>
+      </svg>
+      <h1>Transfer files</h1>
+      <p class="intro">Directly between devices, without cloud storage.</p>
+      <div class="actions">
+        <button id="sendFileLocal">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>
+          <strong>Send files</strong><span>Choose files to share</span>
+        </button>
+        <button id="recieveFileLocal">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-6-6 6 6 6-6M4 15v5h16v-5"/></svg>
+          <strong>Receive files</strong><span>Enter a room code</span>
+        </button>
+      </div>
+    </section>
 
-    <meta charset="UTF-8" />
+    <section id="localCardFileUpload" class="hidden">
+      <button id="localFileUploadBackBtn" class="back">← Back</button>
+      <h2>Send files</h2>
+      <input id="localFileInput" type="file" multiple hidden>
+      <button id="localFileDrpzn">
+        <img src="/assets/folder.svg" width="50" alt="">
+        <strong>Choose files</strong><span>or drop them here</span>
+      </button>
+      <div class="summary">
+        <span><b id="totalFilesSummary"></b> selected</span>
+        <span id="totalVolSummary"></span>
+      </div>
+      <ul id="localFileList"></ul>
+      <button id="localFileUploadNextBtn" class="primary">Continue →</button>
+    </section>
 
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <section id="qrExchangeCard" class="hidden">
+      <button id="qrExchangeBackBtn" class="back">← Back</button>
+      <div id="showQrCard" class="hidden">
+        <h2>Connect devices</h2>
+        <p>On the other device, open Rool, choose Receive files and enter this room code.</p>
+        <div id="createRoomCodeCont" class="hidden">
+          <output id="createdRoomCodeText"></output>
+          <button id="copyBtn">Copy link</button>
+          <button id="shareBtn">Share link</button>
+        </div>
+        <button id="createRoomBtn" class="primary">Create room</button>
+        <p id="infoBar" role="status"><span id="infoBarText"></span></p>
+      </div>
+      <div id="scanQrCard" class="hidden">
+        <h2>Receive files</h2>
+        <p id="pinHelp">Enter the sender’s five-character room code.</p>
+        <div class="pin-container" role="group" aria-labelledby="pinHelp">
+          <input class="pin" maxlength="1" aria-label="Character 1" autocapitalize="characters" autocomplete="off">
+          <input class="pin" maxlength="1" aria-label="Character 2" autocapitalize="characters" autocomplete="off">
+          <input class="pin" maxlength="1" aria-label="Character 3" autocapitalize="characters" autocomplete="off">
+          <input class="pin" maxlength="1" aria-label="Character 4" autocapitalize="characters" autocomplete="off">
+          <input class="pin" maxlength="1" aria-label="Character 5" autocapitalize="characters" autocomplete="off">
+        </div>
+        <button id="roomJoinBtn" class="primary">Join room</button>
+        <p id="infoBarR" role="status"><span id="infoBarTextR"></span></p>
+      </div>
+    </section>
 
-    <title>
-      Free Online Developer & Text Tools | Rool
-    </title>
-
-    <meta name="google-site-verification" content="sGtletqUOlQ4XQndEF5VbYockaA8koXUEloxI5RBFnQ" />
-
-    <meta
-      name="description"
-      content="Free online developer and text tools including Lorem Ipsum generators, slug generators, case converters, word counters, QR code generators, and more. Fast, simple and privacy-friendly."
-    />
-
-    <meta
-      name="keywords"
-      content="online tools, free tools, utility tools, word counter, case converter, text tools, developer tools, json formatter, slug generator"
-    />
-
-    <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg" />
-    <link rel="stylesheet" href="/style.css">
-
-    <link rel="canonical" href="https://rool.buffbahun.workers.dev/" />
-
-    <meta name="robots" content="index, follow" />
-
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "WebSite",
-            "name": "Rool",
-            "url": "https://rool.buffbahun.workers.dev/"
-          },
-          {
-            "@type": "Organization",
-            "name": "Rool",
-            "url": "https://rool.buffbahun.workers.dev/",
-            "logo": "https://rool.buffbahun.workers.dev/assets/logo.svg"
-          },
-          {
-            "@type": "WebApplication",
-            "name": "Rool",
-            "url": "https://rool.buffbahun.workers.dev/",
-            "applicationCategory": "UtilityApplication",
-            "operatingSystem": "Any",
-            "description": "Free online developer and text tools.",
-            "offers": {
-              "@type": "Offer",
-              "price": "0",
-              "priceCurrency": "USD"
-            }
-          }
-        ]
-      }
-    </script>
-
-    <meta property="og:title" content="Rool - Free Online Utility Tools" />
-    <meta property="og:description" content="Text tools, QR generator, barcode tools and more." />
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://rool.buffbahun.workers.dev/" />
-    <meta property="og:image" content="https://rool.buffbahun.workers.dev/assets/og/home.png" />
-    <meta property="og:image:alt" content="Rool free online developer and text tools" />
-
-    <!-- Twitter Card -->
-    <meta name="twitter:title" content="Rool - Free Online Utility Tools" />
-
-    <meta
-      name="twitter:description"
-      content="Text tools, QR generators, barcode tools and more."
-    />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:image"
-      content="https://rool.buffbahun.workers.dev/assets/og/home.png" />
-    <meta name="twitter:image:alt"
-      content="Rool developer and text utility tools" />
-
-  </head>
-  <body>
-    <header id="mainHeader" class="main-header">
-      <a href="/" aria-label="Rool home page">
-        <img
-          src="/assets/logo.svg"
-          alt="Rool utility tool logo"
-          width="80"
-        >
-      </a>
-
-      <nav aria-label="Main navigation">
-        <ul class="menu-list">
-          <li>
-            <button
-              class="navMenuItems"
-              aria-expanded="false"
-              aria-controls="text-tools-menu"
-            >
-              Text
-              <svg
-                class="dropdown-icon"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-              >
-                <path
-                  d="M6 9L12 15L18 9"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
-
-            <ul
-              id="text-tools-menu"
-              class="menu-card"
-            >
-              <li><a href="/text/word-count/">Word Counter</a></li>
-              <li><a href="/text/case-convert/">Case Converter</a></li>
-              <li><a href="/text/sentence-case/">Sentence Case</a></li>
-              <li><a href="/text/lower-case/">Lower Case</a></li>
-              <li><a href="/text/upper-case/">Upper Case</a></li>
-              <li><a href="/text/capitalized-case/">Capitalized Case</a></li>
-              <li><a href="/text/title-case/">Title Case</a></li>
-              <li><a href="/text/alternating-case/">Alternating Case</a></li>
-              <li><a href="/text/inverse-case/">Inverse Case</a></li>
-              <li><a href="/text/slug-generator/">Slug Generator</a></li>
-              <li><a href="/text/lorem-ipsum-generator/">Lorem Ipsum Generator</a></li>
-              <li><a href="/text/nepali-lorem-ipsum-generator/">Nepali Lorem Ipsum Generator</a></li>
-              <li><a href="/text/duplicate-line-remover/">Duplicate Line Remover</a></li>
-              <li><a href="/text/text-sorter/">Text Sorter</a></li>
-            </ul>
-          </li>
-                    <li>
-            <button
-              class="navMenuItems"
-              aria-expanded="false"
-              aria-controls="text-tools-menu"
-            >
-              QR and Barcode
-              <svg
-                class="dropdown-icon"
-                xmlns="http://www.w3.org/2000/svg"
-                viewBox="0 0 24 24"
-                fill="none"
-              >
-                <path
-                  d="M6 9L12 15L18 9"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
-            </button>
-
-            <ul
-              id="text-tools-menu"
-              class="menu-card"
-            >
-              <li><a href="/barcode-qr-generator/qr-code/">QR Code</a></li>
-            </ul>
-          </li>
-          <li>
-            <a class="navMenuItems" href="/file-transfer/">File Transfer</a>
-          </li>
-<li>
-            <a class="navMenuItems" href="/blogs/">Blogs</a>
-          </li>
-        </ul>
-      </nav>
-    </header>
-
-    <main>
-      <header class="hero">
-        <h1>
-          Free Online Developer & Text Tools
-        </h1>
-        <p>
-          Generate Lorem Ipsum, create SEO-friendly slugs,
-          convert text case, analyze text, and more with
-          free online utility tools.
-        </p>
-      </header>
-      <section class="tool-grid">
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/alternating-case/">
-              Alternating Case Converter
-            </a>
-          </h2>
-        
-          <p>
-            Convert text to alternating case online instantly.
-            This free alternating case converter helps format
-            text into aLtErNaTiNg CaSe while analyzing word count,
-            character count, sentences, and lines.
-          </p>
-        
-          <a class="tool-link" href="/text/alternating-case/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/capitalized-case/">
-              Capitalized Case Converter
-            </a>
-          </h2>
-        
-          <p>
-            Convert text to capitalized case instantly by capitalizing
-            the first letter of each word while counting words,
-            characters, lines, and sentences.
-          </p>
-        
-          <a class="tool-link" href="/text/capitalized-case/">
-            Use Tool
-          </a>
-        </article>
-      
-        <article class="tool-card">
-          <h2>
-            <a href="/text/case-convert/">
-              Case Converter
-            </a>
-          </h2>
-        
-          <p>
-            Convert text to uppercase, lowercase, sentence case,
-            title case, inverse case, alternating case, and more
-            instantly with Unicode support.
-          </p>
-        
-          <a class="tool-link" href="/text/case-convert/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/duplicate-line-remover/">
-              Duplicate Line Remover
-            </a>
-          </h2>
-        
-          <p>
-            Safely clean your data sheets,
-            text logs, or code loops by identifying
-            and removing identical lines and more
-            instantly with Unicode support.
-          </p>
-        
-          <a class="tool-link" href="/text/duplicate-line-remover/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/inverse-case/">
-              Inverse Case Converter
-            </a>
-          </h2>
-        
-          <p>
-            Swap uppercase to lowercase and lowercase to uppercase instantly
-            while counting words, characters, lines, and sentences.
-          </p>
-        
-          <a class="tool-link" href="/text/inverse-case/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/lorem-ipsum-generator/">
-              Lorem Ipsum Generator
-            </a>
-          </h2>
-        
-          <p>
-            Generate random placeholder text, dummy paragraphs,
-            sentences, and words instantly for websites, UI mockups,
-            apps, typography, and development projects.
-          </p>
-        
-          <a class="tool-link" href="/text/lorem-ipsum-generator/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/lower-case/">
-              Lowercase Converter
-            </a>
-          </h2>
-        
-          <p>
-            Convert text to lowercase instantly while counting
-            words, characters, lines, and sentences.
-          </p>
-        
-          <a class="tool-link" href="/text/lower-case/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/nepali-lorem-ipsum-generator/">
-              Nepali Lorem Ipsum Generator
-            </a>
-          </h2>
-        
-          <p>
-            Generate Nepali placeholder text, dummy paragraphs,
-            sentences, and Unicode filler text instantly for websites,
-            UI mockups, typography, apps, and development projects.
-          </p>
-        
-          <a class="tool-link" href="/text/nepali-lorem-ipsum-generator/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/sentence-case/">
-              Sentence Case Converter
-            </a>
-          </h2>
-        
-          <p>
-            Capitalize the first letter of each sentence instantly while
-            counting words, characters, lines, and sentences.
-          </p>
-        
-          <a class="tool-link" href="/text/sentence-case/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/slug-generator/">
-              Slug Generator
-            </a>
-          </h2>
-        
-          <p>
-            Convert text into clean, SEO-friendly URL slugs instantly
-            with lowercase conversion, hyphen formatting, and Unicode support.
-          </p>
-        
-          <a class="tool-link" href="/text/slug-generator/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/text-sorter/">
-              Text Sorter
-            </a>
-          </h2>
-        
-          <p>
-            Sort text lines alphabetically, naturally, numerically, randomly, or by
-            length with this free online Text Sorter tool. Instantly organize lists,
-            remove duplicate lines, ignore case differences, trim whitespace, reverse
-            order, and clean up text data directly in your browser.
-          </p>
-        
-          <a class="tool-link" href="/text/text-sorter/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/title-case/">
-              Title Case Converter
-            </a>
-          </h2>
-        
-          <p>
-            Convert text to proper title case instantly using smart capitalization rules
-            while counting words, characters, lines, and sentences.
-          </p>
-        
-          <a class="tool-link" href="/text/title-case/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/upper-case/">
-              Uppercase Converter
-            </a>
-          </h2>
-        
-          <p>
-            Convert text to uppercase instantly while counting
-            words, characters, lines, and sentences.
-          </p>
-        
-          <a class="tool-link" href="/text/upper-case/">
-            Use Tool
-          </a>
-        </article>
-
-        <article class="tool-card">
-          <h2>
-            <a href="/text/word-count/">
-              Word Counter
-            </a>
-          </h2>
-        
-          <p>
-            Count words, characters, lines, sentences,
-            and paragraphs instantly with Unicode support.
-          </p>
-        
-          <a class="tool-link" href="/text/word-count/">
-            Use Tool
-          </a>
-        </article>
-      
-        <article class="tool-card">
-          <h2>
-            <a href="/barcode-qr-generator/qr-code/">
-              QR Code Generator
-            </a>
-          </h2>
-        
-          <p>
-           Create QR codes from text, URLs,
-           email addresses, phone numbers, Wi-Fi credentials, and other information. Generate
-           high-quality QR codes with configurable error correction levels and download them for use
-           in print, marketing materials, websites, business cards, or product packaging.
-          </p>
-        
-          <a class="tool-link" href="/barcode-qr-generator/qr-code/">
-            Use Tool
-          </a>
-        </article>
-      </section>
-    </main>
-
-    <footer id="mainFooter" >
-      <nav aria-label="Tools navigation">
-        <h2>Tools</h2>
-        <ul class="tools-nav-footer">
-          <li><a href="/text/word-count/">Word Counter</a></li>
-          <li><a href="/text/case-convert/">Case Converter</a></li>
-          <li><a href="/text/slug-generator/">Slug Generator</a></li>
-          <li><a href="/text/lorem-ipsum-generator/">Lorem Ipsum Generator</a></li>
-          <li><a href="/text/nepali-lorem-ipsum-generator/">Nepali Lorem Ipsum Generator</a></li>
-          <li><a href="/text/duplicate-line-remover/">Duplicate Line Remover</a></li>
-          <li><a href="/text/text-sorter/">Text Sorter</a></li>
-          <li><a href="/barcode-qr-generator/qr-code/">QR Code</a></li>
-        </ul>
-      </nav>
-
-      <section aria-label="Contact information">
-        <h2>Contact</h2>
-        <ul class="contact-nav-footer">
-          <li><a href="mailto:buffbahun@gmail.com">Email</a></li>
-          <li><a href="tel:+9779861086724">Phone</a></li>
-          <li><a href="https://www.linkedin.com/in/asim-sapkota-b903ab227/?skipRedirect=true">Linkdin</a></li>
-          <li><a href="https://github.com/buffbahun-prog">Github</a></li>
-        </ul>
-      </section>
-
-      <section class="copyright">
-        <p>
-            Built with ❤️ by Rool
-        </p>
-        <p>
-          © 2026 Rool. All rights reserved.
-        </p>
-      </section>
-
+    <section id="localCardFileTransfer" class="hidden">
+      <button id="transferCancleBtn" class="back">End session</button>
+      <h2>File transfer</h2>
+      <p id="peerPauseBar" role="status"><span id="peerPauseText"></span></p>
+      <button id="pauseToggle">Pause</button>
+      <ul id="previewFileList"></ul>
+      <button id="downloadBtn" class="primary">Download selected</button>
+    </section>
+    <footer>
+      <span id="ready" role="status"></span>
+      <details>
+        <summary>How does it work?</summary>
+        <p>Open Rool on both devices. The sender chooses files and creates a room. The receiver enters the code or opens the shared link. Compare the safety codes before continuing.</p>
+        <p>Room setup needs internet access. Files travel directly between browsers. Keep both screens open during the transfer.</p>
+        <p>To install, use your browser’s install option or choose Share → Add to Home Screen on iPhone or iPad.</p>
+      </details>
     </footer>
-  </body>
+  </main>
+  <div id="errorPop" role="status"><strong id="errorPopTitle"></strong> <span id="errPopMsg"></span></div>
+  <div id="privacyPopover" popover="manual" role="dialog" aria-labelledby="verify">
+    <h2 id="verify">Verify this connection</h2>
+    <p>Check that both devices display the same safety code. If they differ, end the session.</p>
+    <output id="safetyNum"></output>
+    <button id="scCopyBtn">Copy code</button>
+    <button id="scShareBtn">Share code</button>
+    <button class="primary" id="privacyBtnMatch">Codes match</button>
+    <button id="endSession">End session</button>
+    <button id="privacyBtnBypass" class="back">Skip verification</button>
+  </div>
+  <template id="pieProgressTemplate">
+    <li class="fileCard">
+      <div class="uploadPrg">
+        <svg viewBox="0 0 200 200" width="56" height="56" aria-hidden="true">
+          <defs><filter class="shadowFilter"><feDropShadow dx="0" dy="0" stdDeviation="2"/></filter></defs>
+          <circle class="bgTrack" cx="100" cy="100" r="80" fill="#273949"/>
+          <path class="progressWedge" fill="#55e4d4"/>
+        </svg>
+        <span class="progressPercentage">0%</span>
+      </div>
+      <div class="finfo">
+        <strong class="fileNameTxt"></strong>
+        <div><span class="fileSizeTxt"></span> · <span class="fileTypeTxt"></span></div>
+        <div><span class="progressSpeed">0 KB/s</span> · <span class="progressTime">Estimating…</span></div>
+        <span class="uploadStatus"></span>
+      </div>
+      <button class="pauseBtn"><span class="pauseBtnTxt">Pause</span></button>
+      <button disabled class="dwnldBtn">Save</button>
+      <button class="sel" aria-pressed="false">Select</button>
+    </li>
+  </template>
+</body>
 </html>

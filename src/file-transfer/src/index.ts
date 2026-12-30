@@ -1,366 +1,49 @@
-// ===================== IMPORTS =====================
-//import "./style.css";
-// import QRCode from "qrcode";
-// import { BrowserQRCodeReader } from '@zxing/browser';
-
-import {
-  formatFileSize,
-  formatTimeLeft,
-  getFileCategory,
-} from "./utils/convert";
-
-// import { UploadAnimation } from "./objects/upload-animation";
-import { getNetworkState, NetworkStatus } from "./utils/networkState";
-import { FileMetadata, PeerType, TransferState, ViewPage} from "./types";
-// import { Reciever } from "./core/reciever";
-import { TypedEmitter } from "./core/emmiter";
+import "./pwa";
+import { formatFileSize, formatTimeLeft, getFileCategory } from "./utils/convert";
+import { FileMetadata, PeerType, ViewPage } from "./types";
 import { SenderWS } from "../ws/sender-ws";
 import { RecieverWS } from "../ws/reciever-ws";
 import { PeerTransfer } from "./core/peer-transfer";
-import { createSignature, generateSigningKeyPair, verifySignature } from "./crypto/encrypt-decrypt";
-import { SHA256 } from "./utils/hasher";
-// import { RecieverTest } from "./core/reciever-test";
 
-type FileInfo = {
-  fileId: number;
-  name: string;
-  total: number;
-  fileSize: number;
-  fileType: string;
-};
-
-// const worker = new Worker(
-//   new URL("./core/workers/index.worker.ts", import.meta.url),
-//   {  type: "module"}
-// )
-
-// ===================== DOM =====================
-// const videoScanner = document.getElementById("qrVideo") as HTMLVideoElement;
-// const codeReader = new BrowserQRCodeReader();
-// const canvas = document.getElementById("qrCanvas") as HTMLCanvasElement;
-
-const uploadProgressElm = document.getElementById("uploadProgress")!;
-const fileSizeElm = document.getElementById("fileSize")!;
-const uploadRateElm = document.getElementById("uploadRate")!;
-const pauseToggleBtn = document.getElementById("pauseToggle") as HTMLButtonElement;
-
-const peerPauseBar = document.getElementById("peerPauseBar") as HTMLDivElement;
-const peerPauseTextElm = document.getElementById("peerPauseText") as HTMLDivElement;
-
-// const showQR = (data: string) => {
-//   QRCode.toCanvas(canvas, data, { errorCorrectionLevel: "L" });
-// };
-
-
-// ===================== COMMON =====================
-function updateUIProgress(progress: number) {
-  uploadProgressElm.textContent = `${progress.toFixed(0)}%`;
-}
-
-function updateSpeed(bytesPerSec: number) {
-  uploadRateElm.textContent = `${formatFileSize(bytesPerSec, 0)}/s`;
-}
-
+const pauseToggleBtn = document.getElementById("pauseToggle")!;
+const peerPauseBar = document.getElementById("peerPauseBar")!;
+const peerPauseTextElm = document.getElementById("peerPauseText")!;
 
 function applyRemotePause(isPause: boolean, by: "reciever" | "sender") {
   peerPauseBar.classList.toggle("show-peer-pause", isPause);
   peerPauseTextElm.textContent = by === "reciever" ? "Paused by Receiver" : "Paused by Sender";
 }
 
-// async function initSender() {
-  // 1. Initialize sender
-  // const sender = await Sender.initConnection(worker);
-
-  // const anim: UploadAnimation = new UploadAnimation(0, "sender");
-
-  // sender.on("stateChange", async (evt) => {
-  //   const state = evt.state;
-
-  //   switch (state) {
-  //     case TransferState.Handshaking: {
-  //       viewPage = ViewPage.FilesTransfer;
-  //       await updatePageUI();
-  //       // anim.mount();
-  //     }
-  //   }
-  // });
-
-  // sender.on("fileInfo", (evt) => {
-  //   const totaChunks = evt.files.reduce((acc, cur) => acc + cur.total, 0);
-  //   const filesTotalSize = evt.files.reduce((acc, cur) => acc + cur.fileSize, 0);
-  //   // anim.updateRequestedChunks(totaChunks);
-  //   fileSizeElm.textContent = formatFileSize(filesTotalSize, 2);
-  //   updatePreviewPage(evt.files);
-  // });
-
-  // sender.on("progress", (evt) => {
-  //   const progress = evt.percent;
-  //   updateUIProgress(progress);
-  //   // anim.updateProgress(progress);
-  // });
-
-  // sender.on("speed", (evt) => {
-  //   const speed = evt.bytesPerSecond;
-  //   updateSpeed(speed);
-  // });
-
-//   sender.on("pause", (evt) => {
-//     if (evt.by === "remote") {
-//       applyRemotePause(evt.paused, "reciever");
-//     }
-//   });
-
-//   sender.on("closed", (evt) => {
-//     const isClosed = evt.isClosed;
-//     if (!isClosed) return;
-//     // anim.cleanup();
-//   });
-
-//   pauseToggleBtn.onclick = () => {
-//     if (!sender) return; // safety check
-
-//     // Toggle pause state
-//     const nextPause = !sender.getisPaused();
-
-//     // Inform sender to pause/resume properly
-//     sender.onLocalPause(nextPause);
-
-//     // Update button UI
-//     pauseToggleBtn.textContent = nextPause ? "Resume" : "Pause";
-//     pauseToggleBtn.classList.toggle("paused", nextPause);
-//   };
-
-//   return sender;
-// }
-
-// async function initReceiver() {
-//   const receiver = await Reciever.initConnection();
-
-//   // const anim = new UploadAnimation(0, "receiver");
-
-//   let filesInfo: FileInfo[] | null = null;
-
-//   receiver.on("stateChange", async (evt) => {
-//     const state = evt.state;
-
-//     // switch (state) {
-//     //   case TransferState.Handshaking: {
-//     //     viewPage = ViewPage.FilesTransfer;
-//     //     await updatePageUI();
-//     //     // anim.mount();
-//     //   }
-//     // }
-//   });
-
-//   receiver.on("fileInfo", (evt) => {
-//     // filesInfo = evt.files;
-//     // const totaChunks = evt.files.reduce((acc, cur) => acc + cur.total, 0);
-//     // const filesTotalSize = evt.files.reduce((acc, cur) => acc + cur.fileSize, 0);
-//     // // anim.updateRequestedChunks(totaChunks);
-//     // fileSizeElm.textContent = formatFileSize(filesTotalSize, 2);
-//     // updatePreviewPage(evt.files);
-//   });
-
-//   receiver.on("progress", (evt) => {
-//     const progress = evt.percent;
-//     updateUIProgress(progress);
-//     // anim.updateProgress(progress);
-//   });
-
-//   receiver.on("speed", (evt) => {
-//     const speed = evt.bytesPerSecond;
-//     updateSpeed(speed);
-//   });
-
-//   receiver.on("pause", (evt) => {
-//     if (evt.by === "remote") {
-//       applyRemotePause(evt.paused, "sender");
-//     }
-//   });
-
-//   receiver.on("complete", (evt) => {
-//     if (filesInfo && evt) setupFinalDownload(filesInfo, evt.opfs);
-//   });
-
-//   receiver.on("closed", (evt) => {
-//     const isClosed = evt.isClosed;
-//     if (!isClosed) return;
-//     // anim.cleanup();
-//   });
-  
-//   pauseToggleBtn.onclick = () => {
-//     const nextPause = !receiver['pauseState'].pause;
-
-//     receiver.onLocalPause(nextPause);
-
-//     pauseToggleBtn.textContent = nextPause ? "Resume" : "Pause";
-//     pauseToggleBtn.classList.toggle("paused", nextPause);
-//   };
-
-//   return receiver;
-// }
-
-async function setupFinalDownload(filesInfo: FileInfo[], opfsRoot: FileSystemDirectoryHandle) {
-    downloadBtn.classList.remove("disabled");
-    downloadBtn.onclick = async () => {
-      const filteredFilesInfo = filesInfo.filter(info => !removeFileIds.includes(info.fileId));
-        for (const info of filteredFilesInfo) {
-            const fileHandle = await opfsRoot.getFileHandle(info.name);
-            const file = await fileHandle.getFile();
-            
-            // Trigger the browser's native "Save As" or download behavior
-            const a = document.createElement("a");
-            a.href = URL.createObjectURL(file);
-            a.download = info.name;
-            a.click();
-        }
-    };
-}
-
-// function stopCamera() {
-//   (videoScanner.srcObject as MediaStream)?.getTracks().forEach(t => t.stop());
-//   videoScanner.srcObject = null;
-// }
-
-// let sender: Sender | null = null;
-// let reciever: Reciever | null = null;
-
-// let networkStatus: NetworkStatus | null = null;
-// let connectionType: ConnectionType = ConnectionType.Local;
 let peerType: PeerType | null = null;
 let viewPage: ViewPage = ViewPage.TransferLanding;
 
-const localInitialView = document.getElementById("local") as HTMLDivElement;
-// const globalInitialView = document.getElementById("global") as HTMLDivElement;
-const roomJoinView = document.getElementById("qrExchangeCard") as HTMLDivElement;
-const roomJoinViewChooseCont = document.getElementById("qrExchangeChoose") as HTMLDivElement;
-const downloadBtn = document.getElementById("downloadBtn") as HTMLDivElement;
+const roomJoinView = document.getElementById("qrExchangeCard")!;
+const downloadBtn = document.getElementById("downloadBtn") as HTMLButtonElement;
 
-const genRoomHeading = document.getElementById("showQr") as HTMLDivElement;
-const joinRoomHeading = document.getElementById("scanQr") as HTMLDivElement;
-
-async function updatePageUI() {
-
-  console.log(peerType, viewPage);
-  switch (peerType) {
-    case PeerType.Sender: {
-      roomJoinViewChooseCont.classList.remove("reverse-row");
-      genRoomHeading.classList.remove("hidden");
-      joinRoomHeading.classList.add("hidden");
-      downloadBtn.classList.add("hidden");
-
-      break;
-    } case PeerType.Reciever: {
-      console.log("rec");
-      genRoomHeading.classList.add("hidden");
-      joinRoomHeading.classList.remove("hidden");
-      break;
-    }
-  }
-
-  switch (viewPage) {
-    case ViewPage.TransferLanding: {
-      transferLandingView.classList.remove("hidden");
-      localCardFileUploadView.classList.add("hidden");
-      roomJoinView.classList.add("hidden");
-      fileTransferView.classList.add("hidden");
-
-      // sender = null;
-      // reciever = null;
-
-      break;
-    } case ViewPage.FilesUpload: {
-      transferLandingView.classList.add("hidden");
-      localCardFileUploadView.classList.remove("hidden");
-      roomJoinView.classList.add("hidden");
-      fileTransferView.classList.add("hidden");
-
-      break;
-    } case ViewPage.JoinRoom:
-      case ViewPage.CreateRoom: {
-      transferLandingView.classList.add("hidden");
-      localCardFileUploadView.classList.add("hidden");
-      fileTransferView.classList.add("hidden");
-      roomJoinView.classList.remove("hidden");
-
-      // if (peerType === PeerType.Sender) {
-      //   if (sender === null) sender = await initSender();
-      //   await sender.initFiles(fileHandles);
-      // }
-
-      // if (peerType === PeerType.Reciever && reciever === null) {
-      //   // reciever = await initReceiver();
-      // }
-
-      if (viewPage === ViewPage.CreateRoom) {
-        // showQrBtn.classList.add("selected");
-        createRoomView.classList.remove("hidden");
-
-        // scanQrBtn.classList.remove("selected");
-        joinRoomView.classList.add("hidden");
-
-        console.log("here");
-
-        // if (peerType === PeerType.Sender && sender) {
-        //   // const offer = await sender.getDescriptorJSON();
-        //   // showQR(offer);
-        // }
-        // if (peerType === PeerType.Reciever && reciever) {
-        //   // const answer = await reciever.getDescriptorJSON();
-        //   // showQR(answer);
-        // }
-      } else {
-        // scanQrBtn.classList.add("selected");
-        joinRoomView.classList.remove("hidden");
-
-        // showQrBtn.classList.remove("selected");
-        createRoomView.classList.add("hidden");
-        
-        // if (peerType === PeerType.Sender && sender) {
-        //   // const answer = await scanQRAndReturn();
-        //   // isQrScanned = true;
-        //   // await sender.setRemoteDescriptor(answer);
-        // }
-        // if (peerType === PeerType.Reciever && reciever) {
-        //   // const offer = await scanQRAndReturn();
-        //   // isQrScanned = true;
-        //   // await reciever.setRemoteDescriptor(offer);
-        //   viewPage = ViewPage.CreateRoom;
-        //   updatePageUI();
-        // }
-      }
-
-      break;
-    } case ViewPage.FilesTransfer: {
-        transferLandingView.classList.add("hidden");
-        localCardFileUploadView.classList.add("hidden");
-        fileTransferView.classList.remove("hidden");
-        roomJoinView.classList.add("hidden");
-
-        pauseToggleBtn.classList.remove("hidden");
-        downloadBtn.classList.add("disabled");
-      break;
-    }
-  }
+function updatePageUI() {
+  transferLandingView.classList.toggle("hidden", viewPage !== ViewPage.TransferLanding);
+  localCardFileUploadView.classList.toggle("hidden", viewPage !== ViewPage.FilesUpload);
+  roomJoinView.classList.toggle("hidden", viewPage !== ViewPage.JoinRoom && viewPage !== ViewPage.CreateRoom);
+  createRoomView.classList.toggle("hidden", viewPage !== ViewPage.CreateRoom);
+  joinRoomView.classList.toggle("hidden", viewPage !== ViewPage.JoinRoom);
+  fileTransferView.classList.toggle("hidden", viewPage !== ViewPage.FilesTransfer);
+  downloadBtn.hidden = peerType === PeerType.Sender;
+  if (viewPage === ViewPage.FilesTransfer) downloadBtn.disabled = true;
+  document.querySelector<HTMLElement>("section:not(.hidden) button:not([disabled])")?.focus();
 }
 
-
-
-window.addEventListener("load", () => {
-  updatePageUI();
-});
-
-const transferLandingView = document.getElementById("transferLanding") as HTMLDivElement;
-const localCardFileUploadView = document.getElementById("localCardFileUpload") as HTMLDivElement;
-const sendFileLocalBtn = document.getElementById("sendFileLocal") as HTMLLIElement;
-const recieveFileLocalBtn = document.getElementById("recieveFileLocal") as HTMLLIElement;
-const localFileUploadBackBtn = document.getElementById("localFileUploadBackBtn") as HTMLDivElement;
+const transferLandingView = document.getElementById("transferLanding") as HTMLElement;
+const localCardFileUploadView = document.getElementById("localCardFileUpload") as HTMLElement;
+const sendFileLocalBtn = document.getElementById("sendFileLocal") as HTMLButtonElement;
+const recieveFileLocalBtn = document.getElementById("recieveFileLocal") as HTMLButtonElement;
+const localFileUploadBackBtn = document.getElementById("localFileUploadBackBtn") as HTMLElement;
 
 recieveFileLocalBtn.addEventListener('click', () => {
   peerType = PeerType.Reciever;
   viewPage = ViewPage.JoinRoom;
   updatePageUI();
-})
+  inputs[0].focus();
+});
 
 sendFileLocalBtn.addEventListener("click", () => {
   peerType = PeerType.Sender;
@@ -374,164 +57,64 @@ localFileUploadBackBtn.addEventListener("click", () => {
   updatePageUI();
 });
 
-const localFileUploadBtn = document.getElementById("localFileDrpzn") as HTMLDivElement;
+const localFileUploadBtn = document.getElementById("localFileDrpzn") as HTMLElement;
 
-// Global state: only store handles, not File objects!
-let fileHandles: (FileSystemFileHandle | File)[] = [];
-localFileUploadBtn.addEventListener("click", async () => {
-  try {
-    //@ts-ignore
-    const pickerHandles = await window.showOpenFilePicker({
-      multiple: true
-    });
+const fileHandles: File[] = [];
+const picker = document.getElementById("localFileInput") as HTMLInputElement;
+const fileList = document.getElementById("localFileList")!;
 
-    fileHandles.push(...pickerHandles);
-    
-    updateLocalFileView();
-  } catch (err) {
-    const fileElm = document.createElement("input") as HTMLInputElement;
-    fileElm.hidden = true;
-    fileElm.type = "file";
-    fileElm.multiple =  true;
-    document.body.appendChild(fileElm);
-    fileElm.click();
-
-    fileElm.addEventListener("change", (evt) => {
-    const input = evt.target as HTMLInputElement;
-
-    if (!input.files) return;
-
-    for (const file of input.files) {
-        fileHandles.push(file);
-    }
-
-    updateLocalFileView();
-    fileElm.remove(); // Optional: clean up the temporary input
+localFileUploadBtn.addEventListener("click", () => picker.click());
+picker.addEventListener("change", () => {
+  if (picker.files) addFiles(picker.files);
+  picker.value = "";
+});
+localFileUploadBtn.addEventListener("dragover", event => event.preventDefault());
+localFileUploadBtn.addEventListener("drop", event => {
+  event.preventDefault();
+  if (event.dataTransfer) addFiles(event.dataTransfer.files);
 });
 
-    console.error("User cancelled or browser doesn't support API", err);
+function addFiles(files: FileList) {
+  if (files.length + fileHandles.length > 256) {
+    popoverUI("error", "Choose up to 256 files per transfer.");
+    return;
   }
-});
-
-async function removeFile(index: number) {
-  fileHandles.splice(index, 1);
+  const encoder = new TextEncoder();
+  if (Array.from(files).some(file => encoder.encode(file.name).length > 255)) {
+    popoverUI("error", "Shorten file names to 255 UTF-8 bytes or fewer before sharing.");
+    return;
+  }
+  fileHandles.push(...Array.from(files));
   updateLocalFileView();
 }
 
-const totalVolSummaryElm = document.getElementById("totalVolSummary")!;
-const totalFilesSummaryElm = document.getElementById("totalFilesSummary")!;
-const localFileListCont = document.getElementById("localFileList")!;
-
-async function getAllFilesInfo() {
-  const filesInfo: {name: string; fileType: string, fileSize: number}[] = [];
-  const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
-
-  for (const handle of fileHandles) {
-    const file = (handle instanceof FileSystemFileHandle) ? await handle.getFile() : handle;
-    filesInfo.push({
-      name: file.name,
-      fileType: file.type,
-      fileSize: file.size,
-    })
-    await delay(0);
-  }
-
-  return filesInfo;
-}
-
-async function updateLocalFileView() {
-  if (fileHandles.length > 0) {
-    const allFiles = await getAllFilesInfo();
-    const totalSize = allFiles.reduce((acc, cur) => acc + cur.fileSize, 0);
-    const totalFiles = fileHandles.length;
-
-    totalVolSummaryElm.textContent = formatFileSize(totalSize, 2);
-    totalFilesSummaryElm.textContent = `${totalFiles}`;
-
-    localFileListCont.innerHTML = ``;
-    localCardFileUploadView.classList.add("has-file");
-    for (const [index, file] of allFiles.entries()) {
-      const fileName = file.name;
-      const fileSize = formatFileSize(file.fileSize, 2);
-      const fileType = getFileCategory(undefined,file.fileType);
-
-      const liElement = document.createElement("li");
-
-      liElement.innerHTML = `
-          <div>
-            <div>
-              <img src="file.svg" alt="">
-            </div>
-            <div>
-              <span>${fileName}</span>
-              <span><span>${fileSize}</span> <img src="dot.svg" alt=""> <span>${fileType}</span></span>
-            </div>
-          </div>
-          <div class="file-rmv-btn">
-            <img src="cross.svg" alt="">
-          </div>
-      `;
-      const removeBtn = liElement.querySelector(".file-rmv-btn") as HTMLDivElement;
-      removeBtn?.addEventListener("click",(e) => {
-        e.stopPropagation();
-        removeFile(index);
-      });
-
-      localFileListCont.appendChild(liElement);
-    }
-    localFileListCont.scrollTop = localFileListCont.scrollHeight;
-  } else {
-    localCardFileUploadView.classList.remove("has-file");
-    localFileListCont.innerHTML = ``;
+function updateLocalFileView() {
+  const total = fileHandles.reduce((sum, file) => sum + file.size, 0);
+  document.getElementById("totalVolSummary")!.textContent = formatFileSize(total, 2);
+  document.getElementById("totalFilesSummary")!.textContent = String(fileHandles.length);
+  localCardFileUploadView.classList.toggle("has-file", fileHandles.length > 0);
+  fileList.replaceChildren();
+  for (const [index, file] of fileHandles.entries()) {
+    const row = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = file.name;
+    const size = document.createElement("span");
+    size.textContent = formatFileSize(file.size, 2);
+    const remove = document.createElement("button");
+    remove.textContent = "×";
+    remove.setAttribute("aria-label", "Remove " + file.name);
+    remove.onclick = () => {
+      fileHandles.splice(index, 1);
+      updateLocalFileView();
+    };
+    row.appendChild(name);
+    row.appendChild(size);
+    row.appendChild(remove);
+    fileList.appendChild(row);
   }
 }
 
-const previewFileListCont = document.getElementById("previewFileList") as HTMLUListElement;
-const previewFilesSummary = document.getElementById("previewFilesSummary") as HTMLDivElement;
-const previewVolSummary = document.getElementById("previewVolSummary") as HTMLDivElement;
-let removeFileIds: number[] = [];
-
-function updatePreviewPage(filesInfo: FileInfo[]) {
-  const totalSize = filesInfo.reduce((acc, cur) => acc + cur.fileSize, 0);
-  const totalFiles = filesInfo.length;
-
-  previewVolSummary.innerText = formatFileSize(totalSize);
-  previewFilesSummary.innerText = totalFiles.toString();
-
-  previewFileListCont.innerHTML = ``;
-  for (const info of filesInfo) {
-    const fileName = info.name;
-    const fileSize = formatFileSize(info.fileSize, 2);
-    const fileType = getFileCategory(undefined, info.fileType);
-
-    const liElement = document.createElement("li");
-    liElement.innerHTML = `
-        <div>
-          <div>
-            <img src="file.svg" alt="">
-          </div>
-          <div>
-            <span>${fileName}</span>
-            <span><span>${fileSize}</span> <img src="dot.svg" alt=""> <span>${fileType}</span></span>
-          </div>
-        </div>
-        <div class="file-rmv-btn">
-          ${removeFileIds.includes(info.fileId) ? '<img src="dot.svg" width="12px" alt="">' : '<img src="check.svg" width="16px" alt="">'}
-        </div>
-    `;
-    const removeBtn = liElement.querySelector(".file-rmv-btn") as HTMLDivElement;
-    removeBtn?.addEventListener("click",(e) => {
-      e.stopPropagation();
-      if (removeFileIds.includes(info.fileId)) removeFileIds = removeFileIds.filter(id => id !== info.fileId);
-      else removeFileIds.push(info.fileId);
-      updatePreviewPage(filesInfo);
-    });
-
-    previewFileListCont.appendChild(liElement);
-  }
-}
-
-const localFileUploadNextBtn = document.getElementById("localFileUploadNextBtn") as HTMLDivElement;
+const localFileUploadNextBtn = document.getElementById("localFileUploadNextBtn") as HTMLElement;
 
 localFileUploadNextBtn.addEventListener("click", (e) => {
   e.stopPropagation();
@@ -540,14 +123,17 @@ localFileUploadNextBtn.addEventListener("click", (e) => {
   updatePageUI();
 });
 
-const qrExchangeBackBtn = document.getElementById("qrExchangeBackBtn") as HTMLDivElement;
-// const showQrBtn = document.getElementById("showQr") as HTMLDivElement;
-// const scanQrBtn = document.getElementById("scanQr") as HTMLDivElement;
-const createRoomView = document.getElementById("showQrCard") as HTMLDivElement;
-const joinRoomView = document.getElementById("scanQrCard") as HTMLDivElement;
+const qrExchangeBackBtn = document.getElementById("qrExchangeBackBtn") as HTMLElement;
+const createRoomView = document.getElementById("showQrCard") as HTMLElement;
+const joinRoomView = document.getElementById("scanQrCard") as HTMLElement;
 
 qrExchangeBackBtn.addEventListener("click", (e) => {
   e.stopPropagation();
+  if (senderWS || recieverWS) {
+    location.replace("/");
+    return;
+  }
+  history.replaceState(null, "", "/");
   if (peerType === PeerType.Sender) viewPage = ViewPage.FilesUpload;
   else {
     peerType = null;
@@ -556,27 +142,14 @@ qrExchangeBackBtn.addEventListener("click", (e) => {
   updatePageUI();
 });
 
-const fileTransferView = document.getElementById("localCardFileTransfer") as HTMLDivElement;
-const transferCancleBtn = document.getElementById("transferCancleBtn") as HTMLDivElement;
+const fileTransferView = document.getElementById("localCardFileTransfer") as HTMLElement;
+const transferCancleBtn = document.getElementById("transferCancleBtn") as HTMLElement;
 
-transferCancleBtn.addEventListener("click", () => {
-  // if (sender) {
-  //   sender.cleanup();
-  // }
-  // if (reciever) {
-  //   reciever.cleanup();
-  // }
-  // sender = null;
-  // reciever = null;
-
-  while (fileHandles.length) fileHandles.pop();
-
-  viewPage = ViewPage.TransferLanding;
-  peerType = null;
-  // connectionType = ConnectionType.Local;
-  // updateHomePage();
-  updatePageUI();
-});
+function endSession() {
+  if (confirm("End this session? Unfinished transfers will stop.")) location.replace("/");
+}
+transferCancleBtn.addEventListener("click", endSession);
+document.getElementById("endSession")!.addEventListener("click", endSession);
 
 const inputs = document.querySelectorAll(".pin") as NodeListOf<HTMLInputElement>;
 const roomJoinBtn = document.getElementById("roomJoinBtn");
@@ -586,12 +159,10 @@ const params = url.searchParams;
 
 const roomCode = params.get("roomCode");
 
-// move forward on input
 inputs.forEach((input, index) => {
   input.addEventListener("input", (e: any) => {
     const value = e.target?.value;
 
-    // allow only alphanumeric
     e.target.value = value.replace(/[^a-zA-Z0-9]/g, "");
 
     if (e.target.value && index < inputs.length - 1) {
@@ -599,7 +170,6 @@ inputs.forEach((input, index) => {
     }
   });
 
-  // backspace behavior
   input.addEventListener("keydown", (e) => {
     if (e.key === "Backspace" && !input.value && index > 0) {
       inputs[index - 1].focus();
@@ -621,16 +191,15 @@ inputs[0].addEventListener("paste", (e) => {
     }
   });
 
-  // focus last filled input
   const lastIndex = Math.min(text?.length ?? 0, inputs.length - 1);
   inputs[lastIndex].focus();
 });
 
-if (roomCode && roomCode.length === 5) {
+if (roomCode && /^[a-z0-9]{5}$/i.test(roomCode)) {
      peerType = PeerType.Reciever;
      viewPage = ViewPage.JoinRoom;
-     await updatePageUI();
-     
+     updatePageUI();
+
     const text = roomCode
     .replace(/[^a-zA-Z0-9]/g, "")
     .slice(0, inputs.length);
@@ -641,7 +210,6 @@ if (roomCode && roomCode.length === 5) {
     }
   });
 
-  // focus last filled input
   const lastIndex = Math.min(text.length, inputs.length - 1);
   inputs[lastIndex].focus();
 }
@@ -667,22 +235,27 @@ pauseToggleBtn.addEventListener("click", () => {
 });
 
 createRoomBtn?.addEventListener("click", async () => {
-  if (senderWS) return;
+  if (senderWS || !navigator.onLine) return;
+  createRoomBtn.dataset.busy = "true";
   createRoomBtn.setAttribute("disabled", "disabled");
   if (infoBarText) infoBarText.textContent = "Creating Room";
   if (infoBar) infoBar.classList.add("show-info");
   senderWS = new SenderWS();
-  senderWRTC = new PeerTransfer(PeerType.Sender ,fileHandles as FileSystemFileHandle[] | File[]);
+  senderWS.on("error", () => {
+    const status = infoBarText;
+    if (status) status.textContent = "Room unavailable. Check your connection and go back to try again.";
+  });
+  senderWRTC = new PeerTransfer(PeerType.Sender ,fileHandles);
   senderWRTC.on("error", (error) => popoverUI("error", error.message));
 
   senderWS.on("roomCreate", (payload) => {
     const code = payload.code;
     if (!code) {
-      if (infoBarText) infoBarText.textContent = "Failed Retry";
+      if (infoBarText) infoBarText.textContent = "Could not create the room. Go back to try again.";
       createRoomBtn.removeAttribute("disabled");
       return;
     }
-    
+
     if (createdRoomCodeText) createdRoomCodeText.textContent = code;
   });
 
@@ -691,13 +264,12 @@ createRoomBtn?.addEventListener("click", async () => {
   });
 
   senderWS.on("roomJoin", async () => {
-    if (infoBarText) infoBarText.textContent = "Joined Room";
-    if (infoBarText) infoBarText.textContent = "Waiting Reciever Join Room";
+    if (infoBarText) infoBarText.textContent = "Waiting for the receiver…";
   });
 
   senderWS.on("answer", (payload) => {
     senderWRTC?.setAnswer(payload.value);
-    if (infoBarText) infoBarText.textContent = "Exchanging Peer Informations";
+    if (infoBarText) infoBarText.textContent = "Connecting devices…";
   });
 
   senderWS.on("recieverCandidates", (payload) => {
@@ -721,8 +293,6 @@ createRoomBtn?.addEventListener("click", async () => {
     const safetyCode = payload.value;
     privacyPopover(safetyCode);
   });
-
-  downloadBtn.remove();
 
   let fileProgressElms: {
     fileId: number;
@@ -811,29 +381,35 @@ createRoomBtn?.addEventListener("click", async () => {
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
     if (!filePrgElm?.elms) throw new Error("No file with fileId: " + fileId + " found");
     filePrgElm.elms.uploadStatusElm.textContent = "Upload Complete";
-    // disable pause button
     filePrgElm.elms.pauseBtnElm.disabled = true;
   });
 
   await senderWS.init();
-  await senderWRTC.initWRTC();  
+  if (!createdRoomCodeText?.textContent) return;
+  createRoomBtn.hidden = true;
+  await senderWRTC.initWRTC();
 
   const createRoomCodeCont = document.getElementById("createRoomCodeCont");
   createRoomCodeCont?.classList.remove("hidden");
 });
 
 roomJoinBtn?.addEventListener("click", async () => {
-  if (recieverWS) return;
+  if (recieverWS || !navigator.onLine) return;
   const roomCode = getCodeInput();
   if (roomCode.length !== 5) {
     popoverUI("error", "Please fill all the input fields");
     roomJoinBtn.removeAttribute("disabled");
     return;
   }
+  roomJoinBtn.dataset.busy = "true";
   roomJoinBtn.setAttribute("disabled", "disabled");
   if (infoBarR) infoBarR.classList.add("show-info");
   if (infoBarTextR) infoBarTextR.textContent = "Joining Room";
   recieverWS = new RecieverWS();
+  recieverWS.on("error", () => {
+    const status = infoBarTextR;
+    if (status) status.textContent = "Room unavailable. Check your connection and go back to try again.";
+  });
   recieverWRTC = new PeerTransfer(PeerType.Reciever, []);
   recieverWRTC.on("error", (error) => popoverUI("error", error.message));
 
@@ -848,9 +424,7 @@ roomJoinBtn?.addEventListener("click", async () => {
   recieverWS.on("offer", async (payload) => {
     console.log("offer", payload.value);
     recieverWRTC?.setOffer(payload.value);
-    // recieverWS?.sendAnswer("This is answer");
-    // await new Promise(resolve => setTimeout(resolve, 2000));
-    if (infoBarTextR) infoBarTextR.textContent = "Exchanging Peer Infomations";
+    if (infoBarTextR) infoBarTextR.textContent = "Connecting devices…";
   });
 
   recieverWS.on("senderCandidates", (payload) => {
@@ -935,7 +509,10 @@ roomJoinBtn?.addEventListener("click", async () => {
       fpe.elms.selectButtonElm.addEventListener("click", (evt) => {
         if (fpe.elms?.selectButtonElm) {
           const isSelected = fpe.elms.selectButtonElm.classList.toggle("selected");
+          fpe.elms.selectButtonElm.setAttribute("aria-pressed", String(isSelected));
+          fpe.elms.selectButtonElm.textContent = isSelected ? "Selected" : "Select";
           selectedFileIdsForDwnld.set(fpe.fileId, isSelected);
+          downloadBtn.disabled = !Array.from(selectedFileIdsForDwnld.values()).some(Boolean);
         }
       });
 
@@ -973,12 +550,15 @@ roomJoinBtn?.addEventListener("click", async () => {
   recieverWRTC.on("isFileValid", (payload) => {
         const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === payload.fileId);
     if (!filePrgElm?.elms) throw new Error("no progress percentage element found for fileId: " + payload.fileId);
-    filePrgElm.elms.uploadStatusElm.textContent = payload.isValid ? "File Valid": "File Currupted";
+    filePrgElm.elms.uploadStatusElm.textContent = payload.isValid ? "Verified": "Verification failed";
 
     if (payload.isValid) {
       filePrgElm.elms.dwnldBtnElm.disabled = false;
-      downloadBtn.classList.remove("disabled");
+      downloadBtn.disabled = false;
+      filePrgElm.elms.selectButtonElm.disabled = false;
+      filePrgElm.elms.selectButtonElm.textContent = "Selected";
       filePrgElm.elms.selectButtonElm.classList.add("selected");
+      filePrgElm.elms.selectButtonElm.setAttribute("aria-pressed", "true");
       selectedFileIdsForDwnld.set(payload.fileId, true);
     }
   });
@@ -1006,8 +586,8 @@ roomJoinBtn?.addEventListener("click", async () => {
   });
 
   downloadBtn.addEventListener("click", () => {
-    if (downloadBtn.classList.contains("disabled")) return;
-    downloadBtn.classList.add("disabled");
+    if (downloadBtn.disabled) return;
+    downloadBtn.disabled = true;
     fileProgressElms.map((fpe) => fpe.fileId)
     .filter(fi => selectedFileIdsForDwnld.get(fi))
     .forEach(async (fi) => {
@@ -1029,7 +609,7 @@ roomJoinBtn?.addEventListener("click", async () => {
         document.body.removeChild(downloadElm);
         URL.revokeObjectURL(url);
     });
-    downloadBtn.classList.remove("disabled");
+    downloadBtn.disabled = false;
   });
 
   await recieverWRTC.initWRTC();
@@ -1042,7 +622,7 @@ function privacyPopover(safetyNum: string) {
     const numDisplayElm = document.getElementById("safetyNum");
 
     if (!popoverElm || !numDisplayElm) throw new Error("Privacy popover element not on the DOM");
-    
+
     numDisplayElm.textContent = safetyNum;
     popoverElm.showPopover();
 }
@@ -1082,7 +662,7 @@ scShareBtn?.addEventListener("click", () => {
   const numDisplayElm = document.getElementById("safetyNum");
   if (!numDisplayElm) return;
   const safetyCode = numDisplayElm.textContent;
-  shareSecurityCode(safetyCode);  
+  shareSecurityCode(safetyCode);
 });
 
 function getCodeInput() {
@@ -1096,28 +676,20 @@ function getCodeInput() {
 
 const copyCodeBtn = document.getElementById("copyBtn");
 const shareUrlBtn = document.getElementById("shareBtn");
+if (!navigator.share) {
+  shareUrlBtn?.setAttribute("hidden", "");
+  scShareBtn?.setAttribute("hidden", "");
+}
 
 copyCodeBtn?.addEventListener("click", () => {
   const code = createdRoomCodeText?.textContent;
-  if (code) copyToClipBoard(`https://rool.buffbahun.workers.dev/file-transfer/?roomCode=${code}`);
+  if (code) copyToClipBoard(`${location.origin}/?roomCode=${code}`);
 });
 
 shareUrlBtn?.addEventListener("click", () => {
   const code = createdRoomCodeText?.textContent;
   if (code) shareRoomUrl(code);
 });
-
-// -------------------------- ws signalling server -----------------------------------
-
-// function disconnectFromRoom() {
-//   if (!roomConnectWS) return;
-
-//   roomConnectWS.close(1000, 'Room close.');
-//   roomConnectWS = null;
-// }
-
-
-// ----------------- Utils -----------------
 
 async function copyToClipBoard(text: string) {
   try {
@@ -1143,7 +715,7 @@ async function shareRoomUrl(code: string) {
   try {
     await navigator.share({
       title: "Room Join URL",
-      text: `https://rool.buffbahun.workers.dev/file-transfer/?roomCode=${code}`,
+      text: `${location.origin}/?roomCode=${code}`,
     });
   } catch {
     popoverUI("error", "Failed to share");
@@ -1164,12 +736,12 @@ function popoverUI(type: "error" | "success", message: string) {
     if (type === "success") {
       errorPopoverElm.classList.add("success");
     } else {
-      errorMessageElm.classList.remove("success");
+      errorPopoverElm.classList.remove("success");
     }
 
     const keyframes = [
-      { transform: 'translateX(200px)', opacity: 0 },
-      { transform: 'translateX(0px)', opacity: 1 },
+      { transform: 'translateX(calc(-50% + 200px))', opacity: 0 },
+      { transform: 'translateX(-50%)', opacity: 1 },
     ];
 
     const options = {
@@ -1181,8 +753,8 @@ function popoverUI(type: "error" | "success", message: string) {
     errorPopoverElm.animate(keyframes, options);
     setTimeout(() => {
       const dissaperKeyframe = [
-        { transform: 'translateX(0px)', opacity: 1 },
-        { transform: 'translateX(200px)', opacity: 0 },
+        { transform: 'translateX(-50%)', opacity: 1 },
+        { transform: 'translateX(calc(-50% + 200px))', opacity: 0 },
       ];
 
       const dissaperAnim = errorPopoverElm.animate(dissaperKeyframe, options);
@@ -1203,12 +775,11 @@ interface FileProgressElms {
   pauseBtnElm: HTMLButtonElement;
   pauseBtnTxtElm: HTMLSpanElement;
   dwnldBtnElm: HTMLButtonElement;
-  selectButtonElm: HTMLDivElement;
+  selectButtonElm: HTMLButtonElement;
 }
 
 function createFileCard(fileMeta: FileMetadata): FileProgressElms | undefined {
   const {fileId, fileName, fileType, fileSize, totalChunks} = fileMeta;
-  // Grab the structural template
   const parentElm = document.getElementById("previewFileList");
   const template = document.getElementById("pieProgressTemplate") as HTMLTemplateElement | null;
   if (!template || !parentElm) return;
@@ -1220,9 +791,6 @@ function createFileCard(fileMeta: FileMetadata): FileProgressElms | undefined {
   const filterId = `shadowFilter${fileId}`
   filterElm.id = filterId;
 
-  const circleElm = clone.querySelector(".bgTrack") as SVGCircleElement;
-  // circleElm.setAttribute("filter", `url(#${filterId})`);
-
   const pathElm = clone.querySelector(".progressWedge") as SVGPathElement;
   pathElm.setAttribute("filter", `url(#${filterId})`);
   pathElm.id = `progressWedge${fileId}`;
@@ -1230,7 +798,7 @@ function createFileCard(fileMeta: FileMetadata): FileProgressElms | undefined {
   const uploadStatusElm = clone.querySelector(".uploadStatus") as HTMLSpanElement;
   uploadStatusElm.id = `uploadStatus${fileId}`;
 
-  const fileNameElm = clone.querySelector(".fileNameTxt") as HTMLDivElement;
+  const fileNameElm = clone.querySelector(".fileNameTxt") as HTMLElement;
   fileNameElm.textContent = fileName;
 
   const fileSizeElm = clone.querySelector(".fileSizeTxt") as HTMLSpanElement;
@@ -1257,7 +825,8 @@ function createFileCard(fileMeta: FileMetadata): FileProgressElms | undefined {
   const dwnldBtnElm = clone.querySelector(".dwnldBtn") as HTMLButtonElement;
   dwnldBtnElm.id = `dwnldBtn${fileId}`;
 
-  const selectButtonElm = clone.querySelector(".sel") as HTMLDivElement;
+  const selectButtonElm = clone.querySelector(".sel") as HTMLButtonElement;
+  selectButtonElm.disabled = true;
   selectButtonElm.id = `selectBtn${fileId}`;
 
   parentElm.appendChild(clone);
@@ -1280,20 +849,17 @@ function smoothProgressTo(targetAngle: number, animMap: FileProgressAnim, reset 
   if (reset) {
     animMap.currentAngle = 0;
   }
-  // CRITICAL FIX 1: Prevent downloads from ever animating backwards.
-  // If the incoming target angle is less than where we currently are, 
-  // ignore the backward jitter completely.
   if (targetAngle <= animMap.currentAngle) {
-    return; 
+    return;
   }
 
-  const now = performance.now(); 
-  let calculatedDuration = 300; 
+  const now = performance.now();
+  let calculatedDuration = 300;
 
   if (animMap.lastEventTime !== null) {
     calculatedDuration = now - animMap.lastEventTime;
   }
-  
+
   animMap.lastEventTime = now;
   const optimizedDuration = Math.max(150, Math.min(calculatedDuration, 600));
 
@@ -1301,8 +867,6 @@ function smoothProgressTo(targetAngle: number, animMap: FileProgressAnim, reset 
     cancelAnimationFrame(animMap.animId);
   }
 
-  // CRITICAL FIX 2: Explicitly capture the absolute snapshot start position 
-  // before the recursive renderFrame loop starts altering memory strings.
   const startAngle = animMap.currentAngle;
   const startTime = performance.now();
 
@@ -1312,21 +876,16 @@ function smoothProgressTo(targetAngle: number, animMap: FileProgressAnim, reset 
     const easeOutCubic = 1 - Math.pow(1 - progress, 3);
 
     let frameAngle = startAngle + (targetAngle - startAngle) * easeOutCubic;
-    
-    // CRITICAL FIX 3: Double guard inside the frame loop. 
-    // Ensure intermediate rendering increments can never slip backwards 
-    // due to browser thread frame timing drift.
+
     if (frameAngle > animMap.currentAngle) {
       animMap.currentAngle = frameAngle;
     } else {
       frameAngle = animMap.currentAngle; // Fallback to current progressive maximum
     }
 
-    // Edge-case protections
     if (frameAngle >= 2 * Math.PI) frameAngle = 2 * Math.PI - 0.001;
     if (frameAngle <= 0) frameAngle = 0.0001;
 
-    // Trigonometry geometry strings
     const x1 = animMap.cx;
     const y1 = animMap.cy - animMap.r;
     const x2 = animMap.cx + (animMap.r * Math.cos(frameAngle - Math.PI / 2));
@@ -1343,50 +902,3 @@ function smoothProgressTo(targetAngle: number, animMap: FileProgressAnim, reset 
 
   animMap.animId = requestAnimationFrame(renderFrame);
 }
-
-// for test
-
-// peerType = PeerType.Reciever;
-// viewPage = ViewPage.FilesTransfer;
-
-// const cfc = createFileCard({
-//     fileId: 0,
-//     fileName: "name_1_asim_file.png",
-//     fileSize: 1023476,
-//     fileType: "Image",
-//     totalChunks: 30,
-// });
-
-// cfc?.dwnldBtnElm.addEventListener("click", () => {
-//   console.log("here download");
-// });
-
-// cfc?.pauseBtnElm.addEventListener("click", () => {
-//   console.log("here pause");
-//   if (cfc?.pauseBtnElm) cfc.pauseBtnElm.disabled = true;
-// });
-
-// createFileCard({
-//     fileId: 1,
-//     fileName: "name_2_asim_file.png",
-//     fileSize: 102376,
-//     fileType: "Video",
-//     totalChunks: 13,
-// });
-
-// createFileCard({
-//     fileId: 2,
-//     fileName: "name_5_asim_file.png",
-//     fileSize: 1023476764,
-//     fileType: "Text",
-//     totalChunks: 100,
-// });
-
-// updatePageUI();
-
-// const sha = new SHA256();
-// sha.reset();
-// sha.update(new TextEncoder().encode("abc"));
-// const hash = sha.digest();
-// // const trueHash = await crypto.subtle.digest("SHA256", new TextEncoder().encode("abc"));
-// console.log(hash);
