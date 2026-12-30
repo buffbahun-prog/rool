@@ -1,43 +1,92 @@
+import { openChat, clearChat, bubble, showTyping } from "./chat";
 import { SenderWS } from "../ws/sender-ws";
 import { RecieverWS } from "../ws/reciever-ws";
 import { PeerTransfer } from "./core/peer-transfer";
 import { ClipboardLink, clipLimit } from "./core/clipboard-link";
 import { PeerType } from "./types";
 
-document.title = "Shared clipboard · Rool";
+document.title = "Chat & clipboard · Rool";
 const el = (id: string) => document.getElementById(id)!;
 const button = (id: string) => el(id) as HTMLButtonElement;
 const draft = el("clipDraft") as HTMLTextAreaElement;
-const received = el("clipReceived") as HTMLTextAreaElement;
 const status = el("clipStatus");
 const number = el("clipNumber");
 const confirm = button("clipConfirm");
 const end = button("clipEnd");
 const sent = el("clipSent");
-const notice = el("clipNotice");
 const send = button("clipSend");
-const copy = button("clipCopy");
 const paste = button("clipPaste");
 let peer: PeerTransfer | undefined;
 let socket: SenderWS | RecieverWS | undefined;
 let online = false, busy = false, ended = false;
 let timer = 0, revision = 0;
 
-const link = new ClipboardLink(text => {
-    received.value = text;
-    copy.disabled = false;
-    notice.textContent = "New text received.";
-});
+const invite = el("chatInvite");
+const codeField = el("clipCode") as HTMLInputElement;
+const param = new URL(location.href).searchParams.get("roomCode");
+if (param && /^[a-z0-9]{5}$/i.test(param)) {
+    codeField.value = param.toUpperCase();
+    button("clipJoin").focus();
+}
+function offerInvite(room: string) {
+    const url = location.origin + "/?clipboard&roomCode=" + encodeURIComponent(room);
+    const note = el("inviteNotice");
+    const manual = el("manualInvite") as HTMLInputElement;
+    invite.hidden = false;
+    el("copyInvite").onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(url);
+            note.textContent = "Chat link copied.";
+        } catch {
+            manual.value = url;
+            manual.hidden = false;
+            manual.select();
+            note.textContent = "Copy the selected link.";
+        }
+    };
+    el("shareInvite").hidden = !navigator.share;
+    el("shareInvite").onclick = async () => {
+        try { await navigator.share({title: "Join my Rool chat", url}); }
+        catch (error) {
+            if (!(error instanceof DOMException && error.name === "AbortError"))
+                note.textContent = "Sharing unavailable. Use Copy link.";
+        }
+    };
+}
+
+const link = new ClipboardLink((text, id) => {
+    showTyping(false);
+    bubble(text, id, false);
+}, showTyping);
+let typingSince = 0, idle = 0;
+function stopTyping() {
+    clearTimeout(idle);
+    if (typingSince) link.indicate(false);
+    typingSince = 0;
+}
+function typing() {
+    if (!online || !draft.value) return stopTyping();
+    const now = Date.now();
+    if (now - typingSince >= 1200) {
+        link.indicate(true);
+        typingSince = now;
+    }
+    clearTimeout(idle);
+    idle = window.setTimeout(stopTyping, 1700);
+}
 
 function update() {
+    draft.style.height = "auto";
+    draft.style.height = Math.max(44, draft.scrollHeight) + "px";
     const large = new TextEncoder().encode(draft.value).length > clipLimit;
-    send.disabled = !online || busy || !draft.value || large;
-    if (!busy) sent.textContent = large ? "Shorten the text to 48 KiB or less." : "";
+    send.disabled = !online || busy || !draft.value.trim() || large;
+    sent.textContent = large ? "Shorten the text to 48 KiB or less." : "";
 }
 function clear() {
     revision++;
-    draft.value = received.value = notice.textContent = "";
-    copy.disabled = true;
+    stopTyping();
+    draft.value = "";
+    clearChat();
     update();
 }
 function finish(message: string) {
@@ -48,13 +97,16 @@ function finish(message: string) {
     socket?.close();
     peer?.endClipboard();
     clear();
+    showTyping(false);
+    document.body.classList.remove("inChat");
+    invite.hidden = true;
     number.textContent = "";
     number.hidden = confirm.hidden = el("clipBoard").hidden = true;
     status.textContent = message;
     end.textContent = "Pair again";
     end.onclick = () => location.reload();
 }
-function fail() { finish("Could not connect. Check the room code and open Shared clipboard on both devices."); }
+function fail() { finish("Could not connect. Check the room code and open Chat & clipboard on both devices."); }
 
 function wait(message: string, seconds = 45) {
     if (ended) return;
@@ -86,12 +138,15 @@ async function pair(host: boolean) {
         socket?.close();
         online = true;
         number.hidden = confirm.hidden = true;
-        el("clipBoard").hidden = false;
+        openChat(host);
         status.textContent = "Connected · Either device can send.";
         update();
     });
     rtc.on("recovery", ({status: message}) => {
         online = !message;
+        el("chatState").textContent = message ? "Reconnecting…" : "Connected";
+        el("chatState").classList.toggle("waiting", !!message);
+        if (message) { stopTyping(); showTyping(false); }
         if (message) wait(message, 120);
         else {
             clearTimeout(timer);
@@ -103,7 +158,7 @@ async function pair(host: boolean) {
         const ws = socket = new SenderWS();
         ws.on("error", fail);
         ws.on("answer", p => {
-            number.hidden = true;
+            number.hidden = invite.hidden = true;
             wait("Opening peer connection…");
             void rtc.setAnswer(p.value).catch(fail);
         });
@@ -116,7 +171,8 @@ async function pair(host: boolean) {
         if (ended) return ws.close();
         await rtc.initWRTC();
         if (ended) return;
-        wait("Enter this room code in Shared clipboard on the other device.", 300);
+        wait("Share a link or enter this room code on the other device.", 300);
+        offerInvite(room);
         number.textContent = room;
         number.hidden = false;
     } else {
@@ -140,13 +196,21 @@ async function pair(host: boolean) {
 
 el("clipHost").onclick = () => void pair(true).catch(fail);
 el("clipForm").onsubmit = e => { e.preventDefault(); void pair(false).catch(fail); };
-draft.oninput = () => { revision++; update(); };
+draft.oninput = () => { revision++; update(); typing(); };
+draft.onblur = stopTyping;
+draft.onkeydown = event => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    if (!send.disabled) send.click();
+};
+send.onmousedown = event => event.preventDefault();
 paste.onclick = async () => {
     const version = revision;
     try {
         const text = await navigator.clipboard.readText();
         if (version !== revision || ended) return;
-        draft.value = text;
+        draft.setRangeText(text, draft.selectionStart, draft.selectionEnd, "end");
+        draft.focus();
         revision++;
         update();
     } catch {
@@ -156,39 +220,33 @@ paste.onclick = async () => {
 };
 send.onclick = async () => {
     if (send.disabled) return;
-    const version = revision;
+    const text = draft.value;
+    stopTyping();
+    revision++;
     busy = true;
+    draft.value = "";
     update();
-    sent.textContent = "Sending…";
-    let message = "Delivered to the other device.";
+    let delivery: HTMLElement | undefined;
     try {
-        await link.send(draft.value);
-        if (revision === version) draft.value = "";
-    } catch (error) {
-        message = error instanceof Error ? error.message : "Delivery unconfirmed.";
+        await link.send(text, id => { delivery = bubble(text, id, true); });
+        if (delivery) delivery.textContent = "Delivered";
+    } catch {
+        if (delivery) delivery.textContent = "Unconfirmed";
     } finally {
         busy = false;
         update();
-        if (revision === version && !ended) sent.textContent = message;
     }
 };
-copy.onclick = async () => {
-    const text = received.value;
-    try {
-        await navigator.clipboard.writeText(text);
-        if (received.value === text) notice.textContent = "Copied to your clipboard.";
-    } catch {
-        if (received.value !== text) return;
-        received.focus();
-        received.select();
-        notice.textContent = "Text selected. Use your device’s Copy command.";
-    }
+el("clipClear").onclick = () => {
+    if (window.confirm("Clear this chat and draft on this device?")) clear();
 };
-el("clipClear").onclick = clear;
+el("chatLeave").onclick = () => {
+    if (window.confirm("Leave and clear this chat on both connected devices?")) finish("Session ended.");
+};
 end.onclick = () => finish("Session ended.");
 el("clipBack").onclick = () => finish("Session ended.");
 window.addEventListener("pagehide", () => finish("Session ended."));
-document.addEventListener("visibilitychange", () => { if (!ended) peer?.setBackground(document.hidden); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) stopTyping(); if (!ended) peer?.setBackground(document.hidden); });
 el("offline").textContent = "Pairing and reconnecting require internet access.";
 function connectivity() {
     button("clipHost").disabled = button("clipJoin").disabled = !navigator.onLine;

@@ -39,37 +39,61 @@
           <strong>Receive files</strong><span>Enter a room code</span>
         </button>
       </div>
-      <a class="clipLink" href="/?clipboard"><strong>Shared clipboard</strong> Send text both ways <span aria-hidden="true">↔</span></a>
+      <a class="clipLink" href="/?clipboard"><strong>Chat &amp; clipboard</strong> Chat or share text <span aria-hidden="true">↔</span></a>
       <a class="speedLink" href="/?benchmark">Speed test ↗</a>
     </section>
 
     <section id="clipboard" class="hidden">
       <a id="clipBack" class="speedLink" href="/">← File transfer</a>
-      <h2>Shared clipboard</h2>
+      <h2>Chat &amp; clipboard</h2>
       <div id="clipSetup">
-        <p>Open Shared clipboard on both devices. Create a room on one and enter its code on the other.</p>
-        <button id="clipHost" class="primary">Create clipboard room</button>
+        <p>Open Chat &amp; clipboard on both devices. Create a room and share its link, or join with a code.</p>
+        <button id="clipHost" class="primary">Create chat room</button>
         <form id="clipForm">
           <label for="clipCode">Already have a code?</label>
           <input class="pin" id="clipCode" placeholder="ABCDE" required pattern="[a-zA-Z0-9]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <button id="clipJoin">Join clipboard room</button>
+          <button id="clipJoin">Join chat room</button>
         </form>
       </div>
       <p id="clipStatus" role="status"></p>
       <output id="clipNumber" hidden></output>
+      <div id="chatInvite" hidden>
+        <button id="copyInvite">Copy link</button>
+        <button id="shareInvite">Share link</button>
+        <input id="manualInvite" readonly hidden aria-label="Chat invitation link">
+        <p id="inviteNotice" role="status"></p>
+      </div>
       <button id="clipConfirm" class="primary" hidden>Safety codes match</button>
       <div id="clipBoard" hidden>
-        <div class="clipRow"><label for="clipDraft">Send text</label><button id="clipPaste">Paste</button></div>
-        <textarea id="clipDraft" rows="4" dir="auto" maxlength="49152" placeholder="Type or paste text here" autocomplete="off" spellcheck="false"></textarea>
-        <button id="clipSend" class="primary" disabled>Send to other device</button>
-        <p id="clipSent" role="status"></p>
-        <div class="clipRow"><label for="clipReceived">Latest received text</label><button id="clipCopy" disabled>Copy</button></div>
-        <textarea readonly id="clipReceived" rows="4" dir="auto" placeholder="Waiting for text…" autocomplete="off"></textarea>
-        <p id="clipNotice" role="status"></p>
-        <button id="clipClear">Clear this screen</button>
+        <div class="chatHead">
+          <img src="/assets/icon.svg" width="36" height="36" alt="">
+          <div><strong>Private chat</strong><span id="chatState" role="status">Connected</span></div>
+          <button id="clipClear">Clear</button>
+          <button id="chatLeave">Leave</button>
+        </div>
+        <div class="thread">
+          <div id="messages" role="log" aria-label="Chat messages" tabindex="0"></div>
+          <div id="chatEmpty">
+            <svg width="54" height="54" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M7 6h34v26H22L10 42V32H7Z"/><path d="M15 16h18M15 23h12"/></svg>
+            <strong>Say hello</strong>
+            <p>Type a message or paste text below.<br>Tap Copy on any message to reuse it.</p>
+          </div>
+          <button id="chatJump" hidden>New messages ↓</button>
+        </div>
+        <div class="chatFoot">
+          <div id="typing" role="status" hidden>Typing<span aria-hidden="true"><i></i><i></i><i></i></span></div>
+          <div id="clipSent" role="status"></div>
+          <div class="composer">
+            <button id="clipPaste" title="Paste from clipboard">Paste</button>
+            <textarea id="clipDraft" rows="1" dir="auto" aria-label="Message" placeholder="Message" autocomplete="off" spellcheck="false"></textarea>
+            <button id="clipSend" disabled aria-label="Send message" title="Send message">
+              <svg width="22" height="22" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
+            </button>
+          </div>
+        </div>
       </div>
       <button id="clipEnd" hidden>End session</button>
-      <p>Plain text up to 48 KiB per send. Only the latest received message appears. Rool reads or writes your clipboard only when you ask.</p>
+      <p>Two devices · Encrypted · 48 KiB per message. Messages disappear when the session ends.</p>
     </section>
 
     <section id="bench" class="hidden">
