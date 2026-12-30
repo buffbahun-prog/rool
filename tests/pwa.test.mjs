@@ -83,3 +83,23 @@ test("activation retires only old Rool caches", async () => {
   await dispatch("activate");
   assert.deepEqual(removed, ["rool-transfer-old"]);
 });
+
+test("launcher, maskable and browser icons are local, cached and correctly sized", async () => {
+  const {dispatch, paths} = worker();
+  await dispatch("install");
+  const manifest = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8"));
+  const html = readFileSync("public/index.html", "utf8");
+  assert.ok(manifest.icons.some(icon => icon.purpose === "maskable"));
+  const sizes = new Map(manifest.icons.map(icon => [icon.src, parseInt(icon.sizes, 10)]));
+  sizes.set("/assets/apple-touch.png", 180);
+  sizes.set("/assets/favicon.png", 32);
+  for (const [path, size] of sizes) {
+    const png = readFileSync("public" + path);
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+    assert.ok(paths.includes(path));
+  }
+  for (const path of ["/assets/icon.svg", "/assets/apple-touch.png", "/assets/favicon.png"]) {
+    assert.ok(html.includes(path) && paths.includes(path), path);
+  }
+});

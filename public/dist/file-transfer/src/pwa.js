@@ -4,6 +4,9 @@ const install = document.getElementById("install");
 const notice = document.getElementById("offline");
 function updateConnection() {
     notice.hidden = navigator.onLine;
+    const network = document.getElementById("network");
+    network.textContent = navigator.onLine ? "Online" : "Offline";
+    network.classList.toggle("disconnected", !navigator.onLine);
     for (const id of ["roomJoinBtn", "createRoomBtn"]) {
         const button = document.getElementById(id);
         button.disabled = !navigator.onLine || button.dataset.busy === "true";
@@ -31,7 +34,7 @@ if ("serviceWorker" in navigator) {
         });
         return navigator.serviceWorker.ready;
     }).then(() => {
-        ready.textContent = "App available offline · Internet needed to pair";
+        ready.textContent = "App available offline";
     }).catch(() => {
         ready.textContent = "Offline setup unavailable in this browser";
     });

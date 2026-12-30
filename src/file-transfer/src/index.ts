@@ -42,7 +42,7 @@ recieveFileLocalBtn.addEventListener('click', () => {
   peerType = PeerType.Reciever;
   viewPage = ViewPage.JoinRoom;
   updatePageUI();
-  inputs[0].focus();
+  code.focus();
 });
 
 sendFileLocalBtn.addEventListener("click", () => {
@@ -93,6 +93,7 @@ function updateLocalFileView() {
   document.getElementById("totalVolSummary")!.textContent = formatFileSize(total, 2);
   document.getElementById("totalFilesSummary")!.textContent = String(fileHandles.length);
   localCardFileUploadView.classList.toggle("has-file", fileHandles.length > 0);
+  localFileUploadBtn.querySelector("strong")!.textContent = fileHandles.length ? "Add more files" : "Choose files";
   fileList.replaceChildren();
   for (const [index, file] of fileHandles.entries()) {
     const row = document.createElement("li");
@@ -151,67 +152,42 @@ function endSession() {
 transferCancleBtn.addEventListener("click", endSession);
 document.getElementById("endSession")!.addEventListener("click", endSession);
 
-const inputs = document.querySelectorAll(".pin") as NodeListOf<HTMLInputElement>;
-const roomJoinBtn = document.getElementById("roomJoinBtn");
+const code = document.getElementById("code") as HTMLInputElement;
+const pinHelp = document.getElementById("pinHelp")!;
+const roomJoinBtn = document.getElementById("roomJoinBtn") as HTMLButtonElement;
 
-const url = new URL(window.location.href);
-const params = url.searchParams;
-
-const roomCode = params.get("roomCode");
-
-inputs.forEach((input, index) => {
-  input.addEventListener("input", (e: any) => {
-    const value = e.target?.value;
-
-    e.target.value = value.replace(/[^a-zA-Z0-9]/g, "");
-
-    if (e.target.value && index < inputs.length - 1) {
-      inputs[index + 1].focus();
-    }
-  });
-
-  input.addEventListener("keydown", (e) => {
-    if (e.key === "Backspace" && !input.value && index > 0) {
-      inputs[index - 1].focus();
-    }
-  });
+code.addEventListener("input", () => {
+  pinHelp.textContent = "";
+  code.removeAttribute("aria-invalid");
+});
+code.addEventListener("paste", event => {
+  const text = event.clipboardData?.getData("text").trim();
+  if (!text) return;
+  let value = text;
+  try {
+    const link = new URL(text);
+    value = link.searchParams.get("roomCode") ?? "";
+  } catch {
+    // Plain codes can also be copied with spacing.
+  }
+  event.preventDefault();
+  value = value.replace(/\s/g, "").toUpperCase();
+  code.value = /^[A-Z0-9]{5}$/.test(value) ? value : "";
+  code.dispatchEvent(new Event("input"));
+  if (!code.value) pinHelp.textContent = "Paste a five-character code or a Rool room link.";
+});
+code.addEventListener("keydown", event => {
+  if (event.key === "Enter") roomJoinBtn.click();
 });
 
-inputs[0].addEventListener("paste", (e) => {
-  e.preventDefault();
-
-  const text = (e.clipboardData)
-    ?.getData("text")
-    .replace(/[^a-zA-Z0-9]/g, "")
-    .slice(0, inputs.length);
-
-  text?.split("").forEach((char, i) => {
-    if (inputs[i]) {
-      inputs[i].value = char;
-    }
-  });
-
-  const lastIndex = Math.min(text?.length ?? 0, inputs.length - 1);
-  inputs[lastIndex].focus();
-});
-
+const roomCode = new URL(location.href).searchParams.get("roomCode");
 if (roomCode && /^[a-z0-9]{5}$/i.test(roomCode)) {
-     peerType = PeerType.Reciever;
-     viewPage = ViewPage.JoinRoom;
-     updatePageUI();
-
-    const text = roomCode
-    .replace(/[^a-zA-Z0-9]/g, "")
-    .slice(0, inputs.length);
-
-  text.split("").forEach((char, i) => {
-    if (inputs[i]) {
-      inputs[i].value = char;
-    }
-  });
-
-  const lastIndex = Math.min(text.length, inputs.length - 1);
-  inputs[lastIndex].focus();
+  peerType = PeerType.Reciever;
+  viewPage = ViewPage.JoinRoom;
+  updatePageUI();
+  code.value = roomCode.toUpperCase();
+  if (roomJoinBtn.disabled) code.focus();
+  else roomJoinBtn.focus();
 }
 
 const createRoomBtn = document.getElementById("createRoomBtn") as HTMLButtonElement | null;
@@ -387,6 +363,8 @@ createRoomBtn?.addEventListener("click", async () => {
   await senderWS.init();
   if (!createdRoomCodeText?.textContent) return;
   createRoomBtn.hidden = true;
+  document.querySelector("#showQrCard p")!.textContent =
+    "On the other device, choose Receive files and enter this code.";
   await senderWRTC.initWRTC();
 
   const createRoomCodeCont = document.getElementById("createRoomCodeCont");
@@ -395,10 +373,11 @@ createRoomBtn?.addEventListener("click", async () => {
 
 roomJoinBtn?.addEventListener("click", async () => {
   if (recieverWS || !navigator.onLine) return;
-  const roomCode = getCodeInput();
-  if (roomCode.length !== 5) {
-    popoverUI("error", "Please fill all the input fields");
-    roomJoinBtn.removeAttribute("disabled");
+  const roomCode = code.value.trim().toUpperCase();
+  if (!/^[A-Z0-9]{5}$/.test(roomCode)) {
+    pinHelp.textContent = "Enter the five letters or numbers shown on the sender’s screen.";
+    code.setAttribute("aria-invalid", "true");
+    code.focus();
     return;
   }
   roomJoinBtn.dataset.busy = "true";
@@ -664,15 +643,6 @@ scShareBtn?.addEventListener("click", () => {
   const safetyCode = numDisplayElm.textContent;
   shareSecurityCode(safetyCode);
 });
-
-function getCodeInput() {
-  const roomCode = [...inputs]
-  .map((inp) => inp.value.trim().toUpperCase())
-  .filter((inp) => inp)
-  .join("");
-
-  return roomCode;
-}
 
 const copyCodeBtn = document.getElementById("copyBtn");
 const shareUrlBtn = document.getElementById("shareBtn");

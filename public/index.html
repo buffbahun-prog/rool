@@ -3,11 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#091522">
+  <meta name="theme-color" content="#0e0e12">
   <meta name="description" content="Send files directly between devices with Rool. Pair with a five-character code and verify the connection before transferring.">
   <title>Rool · File transfer</title>
-  <link rel="icon" href="/assets/icon.svg">
-  <link rel="apple-touch-icon" href="/assets/icon-192.png">
+  <link rel="icon" href="/assets/favicon.png" sizes="32x32">
+  <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
+  <link rel="preload" as="font" href="/assets/anton.woff2" type="font/woff2" crossorigin>
+  <link rel="apple-touch-icon" href="/assets/apple-touch.png">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/dist/file-transfer/src/index.js"></script>
@@ -15,33 +17,18 @@
 <body>
   <header>
     <div class="brand"><img src="/assets/icon.svg" width="42" height="42" alt="">Rool</div>
+    <span id="network" role="status"></span>
     <button id="install" hidden>Install app</button>
   </header>
   <main>
     <p id="offline" role="status" hidden>You're offline. You can select files now. Reconnect to create or join a room.</p>
     <section id="transferLanding">
-      <svg class="devices" viewBox="0 0 320 144" fill="none" aria-hidden="true">
-        <g stroke="#274959" stroke-dasharray="3 6">
-          <ellipse cx="160" cy="77" rx="150" ry="46" transform="rotate(-10 160 77)"/>
-          <ellipse cx="160" cy="77" rx="150" ry="46" transform="rotate(10 160 77)"/>
-        </g>
-        <circle cx="40" cy="66" r="3" fill="#55e4d4"/><circle cx="282" cy="118" r="3" fill="#91afff"/>
-        <g stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
-          <g stroke="#55e4d4" fill="#0e2331">
-            <rect x="56" y="43" width="100" height="64" rx="7"/>
-            <path d="M45 107h122l-7 8H52z"/>
-            <path d="M95 60h14l9 9v21H95zM109 60v9h9M101 77h11m-11 6h7"/>
-          </g>
-          <g stroke="#91afff" fill="#101f37">
-            <rect x="218" y="29" width="48" height="87" rx="8"/>
-            <path d="M237 37h10m-12 70h14m-18-36 8 8 15-16"/>
-          </g>
-          <path d="M170 65h35l-7-7m7 7-7 7" stroke="#55e4d4"/>
-          <path d="M205 83h-35l7 7m-7-7 7-7" stroke="#91afff"/>
-        </g>
-      </svg>
-      <h1>Transfer files</h1>
-      <p class="intro">Directly between devices, without cloud storage.</p>
+      <div class="city">
+        <div class="hero">
+          <h1>File<br>transfer<span>.</span></h1>
+          <p>Device to device.<br>No cloud storage.</p>
+        </div>
+      </div>
       <div class="actions">
         <button id="sendFileLocal">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>
@@ -67,15 +54,15 @@
         <span id="totalVolSummary"></span>
       </div>
       <ul id="localFileList"></ul>
-      <button id="localFileUploadNextBtn" class="primary">Continue →</button>
+      <button id="localFileUploadNextBtn" class="primary">Continue to pairing →</button>
     </section>
 
     <section id="qrExchangeCard" class="hidden">
       <button id="qrExchangeBackBtn" class="back">← Back</button>
       <div id="showQrCard" class="hidden">
         <h2>Connect devices</h2>
-        <p>On the other device, open Rool, choose Receive files and enter this room code.</p>
-        <div id="createRoomCodeCont" class="hidden">
+        <p>Create a room, then share the code with the receiver.</p>
+        <div id="createRoomCodeCont" aria-live="polite" class="hidden">
           <output id="createdRoomCodeText"></output>
           <button id="copyBtn">Copy link</button>
           <button id="shareBtn">Share link</button>
@@ -85,14 +72,9 @@
       </div>
       <div id="scanQrCard" class="hidden">
         <h2>Receive files</h2>
-        <p id="pinHelp">Enter the sender’s five-character room code.</p>
-        <div class="pin-container" role="group" aria-labelledby="pinHelp">
-          <input class="pin" maxlength="1" aria-label="Character 1" autocapitalize="characters" autocomplete="off">
-          <input class="pin" maxlength="1" aria-label="Character 2" autocapitalize="characters" autocomplete="off">
-          <input class="pin" maxlength="1" aria-label="Character 3" autocapitalize="characters" autocomplete="off">
-          <input class="pin" maxlength="1" aria-label="Character 4" autocapitalize="characters" autocomplete="off">
-          <input class="pin" maxlength="1" aria-label="Character 5" autocapitalize="characters" autocomplete="off">
-        </div>
+        <label for="code">Enter the sender’s room code or paste a link.</label>
+        <input id="code" class="pin" type="text" placeholder="ABCDE" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="pinHelp">
+        <p id="pinHelp" role="status"></p>
         <button id="roomJoinBtn" class="primary">Join room</button>
         <p id="infoBarR" role="status"><span id="infoBarTextR"></span></p>
       </div>
@@ -109,7 +91,7 @@
     <footer>
       <span id="ready" role="status"></span>
       <details>
-        <summary>How does it work?</summary>
+        <summary>How to transfer files</summary>
         <p>Open Rool on both devices. The sender chooses files and creates a room. The receiver enters the code or opens the shared link. Compare the safety codes before continuing.</p>
         <p>Room setup needs internet access. Files travel directly between browsers. Keep both screens open during the transfer.</p>
         <p>To install, use your browser’s install option or choose Share → Add to Home Screen on iPhone or iPad.</p>
@@ -132,8 +114,8 @@
       <div class="uploadPrg">
         <svg viewBox="0 0 200 200" width="56" height="56" aria-hidden="true">
           <defs><filter class="shadowFilter"><feDropShadow dx="0" dy="0" stdDeviation="2"/></filter></defs>
-          <circle class="bgTrack" cx="100" cy="100" r="80" fill="#273949"/>
-          <path class="progressWedge" fill="#55e4d4"/>
+          <circle class="bgTrack" cx="100" cy="100" r="80" fill="#393941"/>
+          <path class="progressWedge" fill="#ff503b"/>
         </svg>
         <span class="progressPercentage">0%</span>
       </div>
