@@ -10,7 +10,7 @@ import { createSignature, decryptData, encryptData, exportPublicKeyToBinary, gen
 import { Recovery } from "./recovery.js";
 export class PeerTransfer extends TypedEmitter {
     enableParallel() {
-        if (this.localPeer || this.probe || this.parallel || !this.dataChannel || !this.fileMetadataList ||
+        if (this.probe || this.parallel || !this.dataChannel || !this.fileMetadataList ||
             this.fileMetadataList.reduce((size, file) => size + file.fileSize, 0) < 16 * 1024 * 1024)
             return;
         this.parallelEnabled = true;
@@ -20,11 +20,10 @@ export class PeerTransfer extends TypedEmitter {
         this.parallel?.stop();
         this.parallel = undefined;
     }
-    constructor(peerType, fileList, probe, clipboard, localPeer) {
+    constructor(peerType, fileList, probe, clipboard) {
         super();
         this.probe = probe;
         this.clipboard = clipboard;
-        this.localPeer = localPeer;
         this.workersFileMap = [];
         this.fileTransferState = new Map();
         this.parallelEnabled = false;
@@ -57,10 +56,9 @@ export class PeerTransfer extends TypedEmitter {
         this.loadingMetadata = false;
         this.pendingAcks = new Map();
         this.fileHandlesForDownload = new Map();
-        this.rejectedRoutes = 0;
         this.transferState = TransferState.Start;
         this.peerType = peerType;
-        this.pc = localPeer ?? createPeerConnection();
+        this.pc = createPeerConnection();
         this.pendingCandidates = [];
         if (this.peerType === PeerType.Sender) {
             // Ordered, reliable delivery keeps a rapid resume behind its pause.
@@ -74,24 +72,6 @@ export class PeerTransfer extends TypedEmitter {
         this.localTransferPause = false;
         this.remoteTransferPause = false;
         this.speedCalc = new SpeedCalculator();
-    }
-    // Sound owns negotiation. Only install the encrypted transfer protocol here.
-    async prepareLocalChannel() {
-        if (!this.localPeer)
-            throw new Error("Missing local connection.");
-        this.localEncKeys = await generateEncryptionKeyPair();
-        this.localSigKeys = await generateSigningKeyPair();
-        if (this.sendFailed)
-            throw new Error("Pairing stopped.");
-        if (this.peerType === PeerType.Sender) {
-            this.dataChannelEvents();
-        }
-        else {
-            this.pc.ondatachannel = ({ channel }) => {
-                this.dataChannel = channel;
-                this.dataChannelEvents();
-            };
-        }
     }
     async initWRTC() {
         try {
@@ -194,8 +174,6 @@ export class PeerTransfer extends TypedEmitter {
     interrupt() {
         if (!this.active || this.finished)
             return;
-        if (this.localPeer)
-            return this.failSend(new Error("Local connection lost. Pair both devices again."));
         if (!this.room)
             return this.failSend(new Error("Room unavailable. Pair the devices again."));
         if (!this.interrupted) {
@@ -296,9 +274,6 @@ export class PeerTransfer extends TypedEmitter {
         }
         else {
             channel.onopen = () => this.onUpdateTransferState(TransferState.PublicKeySend);
-            // A remote data channel may already be open when the event arrives.
-            if (this.localPeer && this.peerType === PeerType.Reciever && channel.readyState === "open")
-                this.onUpdateTransferState(TransferState.PublicKeySend);
         }
     }
     sendSnapshot() {
@@ -330,54 +305,43 @@ export class PeerTransfer extends TypedEmitter {
         this.onPauseEvent();
         this.emit("recovery", { status: "" });
     }
-    get pairingConnection() { return this.pc; }
-    get rejectedCandidates() { return this.rejectedRoutes; }
-    async applyCandidate(candidate) {
-        try {
-            await this.pc.addIceCandidate(candidate);
-        }
-        catch {
-            // An invalid or stale candidate must not suppress the answer or other routes.
-            this.rejectedRoutes++;
-        }
-    }
     async addRemoteCandidate(candidates) {
-        const list = Array.isArray(candidates) ? candidates : [candidates];
-        for (const item of list) {
-            let route;
-            try {
-                route = JSON.parse(item);
-            }
-            catch {
-                this.rejectedRoutes++;
+        const list = Array.isArray(candidates)
+            ? candidates
+            : [candidates];
+        for (const c of list) {
+            const candidateObj = JSON.parse(c);
+            const exists = this.pendingCandidates.some(x => x.candidate === candidateObj.candidate);
+            if (exists)
                 continue;
+            if (this.pc.remoteDescription) {
+                await this.pc.addIceCandidate(candidateObj);
             }
-            if (!route || typeof route.candidate !== "string") {
-                this.rejectedRoutes++;
-                continue;
+            else {
+                this.pendingCandidates.push(candidateObj);
             }
-            if (this.pc.remoteDescription)
-                await this.applyCandidate(route);
-            else if (!this.pendingCandidates.some(c => c.candidate === route.candidate))
-                this.pendingCandidates.push(route);
         }
-    }
-    async flushCandidates() {
-        for (const route of this.pendingCandidates)
-            await this.applyCandidate(route);
-        this.pendingCandidates = [];
     }
     async setOffer(offerJson) {
         await this.pc.setRemoteDescription(JSON.parse(offerJson));
-        // Room signaling follows the original order. Apply queued ICE before answering.
-        await this.flushCandidates();
+        for (const candidate of this.pendingCandidates) {
+            await this.pc.addIceCandidate(candidate);
+        }
+        this.pendingCandidates = [];
+        await this.createAnswer();
+    }
+    async createAnswer() {
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
+        console.log("create answer");
         this.emit("answer", { value: JSON.stringify(this.pc.localDescription) });
     }
     async setAnswer(answerJson) {
         await this.pc.setRemoteDescription(JSON.parse(answerJson));
-        await this.flushCandidates();
+        for (const candidate of this.pendingCandidates) {
+            await this.pc.addIceCandidate(candidate);
+        }
+        this.pendingCandidates = [];
     }
     onTransferPause() {
         this.localTransferPause = !this.localTransferPause;
@@ -709,7 +673,7 @@ export class PeerTransfer extends TypedEmitter {
         });
     }
     onUpdateTransferState(to) {
-        if (this.sendFailed || this.transferState >= to)
+        if (this.transferState >= to)
             return;
         this.transferState = to;
         switch (to) {
@@ -1106,14 +1070,6 @@ export class PeerTransfer extends TypedEmitter {
             ackPacket[1] = outFileId;
             await this.sendWithBackPressure(ackPacket);
         }
-    }
-    cancelLocalPairing() {
-        if (!this.localPeer)
-            return;
-        this.sendFailed = true;
-        this.sender?.stop();
-        this.dataChannel = null;
-        this.pc.close();
     }
     stopBenchmark() {
         if (!this.probe)

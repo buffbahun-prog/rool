@@ -103,9 +103,3 @@ test("launcher, maskable and browser icons are local, cached and correctly sized
     assert.ok(html.includes(path) && paths.includes(path), path);
   }
 });
-
-test("displayed build matches the offline cache", () => {
-  const id = source.match(/cacheName = prefix \+ "([a-f0-9]{6})/)[1];
-  const pwa = readFileSync("public/dist/file-transfer/src/pwa.js", "utf8");
-  assert.ok(pwa.includes('buildId = "' + id + '"'));
-});

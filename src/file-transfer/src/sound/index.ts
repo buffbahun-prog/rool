@@ -1,19 +1,20 @@
-import { bytes, encode, limit, loadModem, unpack } from "./codec";
+import {bytes, loadModem, waveform} from "./codec";
+import {estimate, frames, gapMs, limit, nameLimit, reader, type Payload} from "./packet";
 
-document.title = "Rool · Sound Lab";
+document.title = "Rool · Share by sound";
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const listen = el<HTMLButtonElement>("labListen");
 const send = el<HTMLButtonElement>("labSend");
 const action = el<HTMLButtonElement>("labAction");
-const message = el<HTMLInputElement>("labText");
+const message = el<HTMLTextAreaElement>("labText");
 const audible = el<HTMLInputElement>("labAudible");
 const status = el("labStatus"), result = el("labResult");
-const reading = el("labReading"), time = el("signalTime"), label = el("signalLabel");
+const time = el("signalTime"), label = el("signalLabel");
 const canvas = el<HTMLCanvasElement>("soundWave");
 const pen = canvas.getContext("2d")!;
 let sending = false;
 let cancel: (() => void) | undefined;
-let received = 0, expired = 0, rejected = 0;
+
 
 function wave(samples?: Float32Array) {
     pen.clearRect(0,0,900,230);
@@ -29,25 +30,47 @@ function wave(samples?: Float32Array) {
     }
 }
 
+const picker = el<HTMLInputElement>("soundFile");
+const chooseFile = el<HTMLButtonElement>("chooseSoundFile");
+const copy = el<HTMLButtonElement>("labCopy");
+const save = el<HTMLButtonElement>("labSave");
+const progress = el<HTMLProgressElement>("labProgress");
+let file: File | undefined;
+let received: Payload | undefined;
+
 function refresh() {
-    const length = bytes(message.value).length;
-    el("labBytes").textContent = length + " / " + limit + " bytes";
-    const over = length > limit;
-    action.disabled = !cancel && sending && (over || !message.value.trim());
-    message.setAttribute("aria-invalid", String(over));
-    el("bandHelp").textContent = over ? "Shorten the message by " + (length-limit) + " bytes." :
-        audible.checked ? "This plays a burst of beeps. Start at low volume." :
-        "High frequencies may be audible. Use a moderate speaker volume.";
+    const size = file ? file.size : bytes(message.value).length;
+    const nameSize = file ? bytes(file.name).length : 0;
+    const error = size>limit ? "Choose a smaller file or shorten the text. The limit is 4 KB." :
+        nameSize>nameLimit ? "Shorten the file name." : "";
+    el("labBytes").textContent = file ? "" : size+" / "+limit+" bytes";
+    el("soundFilename").textContent = file ? file.name+" · "+file.size+" bytes" : "";
+    chooseFile.textContent = file ? "Remove file" : "Or choose a file · 4 KB max";
+    message.disabled = !!file || !!cancel;
+    chooseFile.disabled = audible.disabled = !!cancel;
+    message.setAttribute("aria-invalid", String(!file && !!error));
+    action.disabled = sending && !cancel && (!!error || (!file && !message.value.trim()));
+    el("bandHelp").textContent = audible.checked ? "Start at low volume." : "High tones may be audible. Use moderate volume.";
+    const seconds = estimate(1+nameSize+size);
+    const duration = seconds<60 ? seconds+" s" : Math.floor(seconds/60)+" min "+seconds%60+" s";
+    el("estimate").textContent = error || (size || file ? "About "+duration+". Start listening on the other device first." : "");
 }
 
 function idle() {
     cancel = undefined;
-    message.disabled = audible.disabled = false;
     action.textContent = sending ? "Send sound" : "Start listening";
     label.textContent = sending ? "Speaker ready" : "Mic off";
     time.textContent = "";
+    progress.hidden = true;
     wave();
     refresh();
+}
+
+function clearResult() {
+    received = undefined;
+    result.textContent = "";
+    result.hidden = copy.hidden = save.hidden = true;
+    status.textContent = "";
 }
 
 function choose(sender: boolean) {
@@ -57,50 +80,48 @@ function choose(sender: boolean) {
     listen.setAttribute("aria-pressed",String(!sender));
     el("sendFields").hidden = !sender;
     el("listenHelp").hidden = sender;
-    el("labHint").textContent = sender ?
-        "Start listening on the other device first. Anyone nearby can receive this. Avoid private information." :
-        "Mic turns off after one message or 30 seconds. Audio stays on this device.";
-    result.hidden = true;
-    status.textContent = "";
+    clearResult();
     idle();
 }
 
-function report(text: string, mode: boolean, seconds: number) {
-    const size = bytes(text).length;
-    reading.textContent = [mode ? "Audible" : "High frequency", size + " bytes",
-        seconds.toFixed(2) + " s of sound", (size/seconds).toFixed(1) + " bytes/s"].join(" · ");
+function show(payload: Payload) {
+    received = payload;
+    result.hidden = false;
+    if ("text" in payload) {
+        result.textContent = payload.text;
+        copy.hidden = false;
+    } else {
+        result.textContent = payload.name+" · "+payload.data.length+" bytes";
+        save.hidden = false;
+    }
+    action.textContent = "Listen again";
 }
 
-function totals() {
-    const rate = received + expired ? Math.round(100*received/(received+expired)) + "% successful listens · " : "";
-    el("labTotals").textContent = rate + received + " received · " + expired + " timed out · " + rejected + " unrecognized packets";
-}
+copy.onclick = async () => {
+    const item = received;
+    if (!item || !("text" in item)) return;
+    try {
+        await navigator.clipboard.writeText(item.text);
+        if (received===item) status.textContent = "Text copied.";
+    } catch {
+        if (received===item) {
+            window.getSelection()?.selectAllChildren(result);
+            status.textContent = "Select and copy the text below.";
+        }
+    }
+};
+save.onclick = () => {
+    if (!received || !("data" in received)) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([received.data],{type:"application/octet-stream"}));
+    link.download = received.name;
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),30000);
+};
 
 function audioContext() {
     try { return new AudioContext({sampleRate:48000}); }
     catch { return new AudioContext(); }
-}
-
-// Compare spectral peaks on this device only. These are digital levels,
-// not calibrated room loudness or proof that a packet was decoded.
-function monitor(analyser: AnalyserNode) {
-    analyser.fftSize = 2048;
-    analyser.smoothingTimeConstant = 0;
-    const bins = new Float32Array(analyser.frequencyBinCount);
-    const rate = analyser.context.sampleRate;
-    const peak = (low: number, high: number) => {
-        const bin = (hz: number) => Math.round(hz * analyser.fftSize / rate);
-        return Math.max(...bins.subarray(bin(low),bin(high)));
-    };
-    let high = -Infinity, low = -Infinity;
-    const display = (db: number) => db < -100 ? "below −100" : Math.round(db);
-    return () => {
-        analyser.getFloatFrequencyData(bins);
-        high = Math.max(high,peak(14900,19600));
-        low = Math.max(low,peak(1800,6400));
-        el("labLevels").textContent = "Mic peaks at " + rate/1000 + " kHz sample rate · High band " +
-            display(high) + " dBFS · Audible band " + display(low) + " dBFS";
-    };
 }
 
 async function start() {
@@ -111,27 +132,24 @@ async function start() {
     let closed = false;
     let context: AudioContext | undefined, stream: MediaStream | undefined;
     let processor: AudioWorkletNode | undefined, release: (() => void) | undefined;
-    let timer = 0;
-    let completed = false;
+    let timer = 0, next = 0;
     function finish(note: string) {
         if (closed) return;
         closed = true;
         clearInterval(timer);
+        clearTimeout(next);
         processor?.port.close();
         processor?.disconnect();
         stream?.getTracks().forEach(track => track.stop());
         void context?.close();
         release?.();
         idle();
-        if (!completed) reading.textContent = "No completed message.";
         status.textContent = note;
     }
     cancel = () => finish(sending ? "Sending stopped." : "Listening stopped.");
-    message.disabled = audible.disabled = true;
-    result.hidden = true;
-    reading.textContent = "Waiting for a signal…";
-    el("labLevels").textContent = "";
+    clearResult();
     action.textContent = "Stop";
+    refresh();
     status.textContent = sending ? "Preparing sound…" : "Allow microphone access to listen.";
     try {
         const ctx = context = audioContext();
@@ -152,38 +170,60 @@ async function start() {
         if (id < 0) throw new Error("Modem unavailable");
         release = () => modem.free(id);
         if (!input) {
-            const text = message.value, mode = audible.checked;
-            const samples = encode(modem,id,text,mode);
-            const buffer = ctx.createBuffer(1,samples.length,48000);
-            buffer.getChannelData(0).set(samples);
-            const source = ctx.createBufferSource();
-            source.buffer = buffer;
-            source.connect(ctx.destination);
-            source.onended = () => {
-                if (closed) return;
-                completed = true;
-                report(text,mode,buffer.duration);
-                finish("Sound played. Check the other screen for your message.");
-                action.textContent = "Send again";
-            };
-            status.textContent = "Sending… Keep both devices still.";
+            const packets = frames(file ? {name:file.name,data:new Uint8Array(await file.arrayBuffer())} : {text:message.value});
+            if (closed) return;
+            const mode = audible.checked;
             label.textContent = mode ? "Audible" : "High frequency";
-            const began = ctx.currentTime;
-            source.start();
-            timer = window.setInterval(() => {
-                const elapsed = ctx.currentTime - began;
-                wave(samples.subarray(Math.floor(elapsed*48000)));
-                time.textContent = Math.max(0,buffer.duration-elapsed).toFixed(1) + " s";
-            },60);
+            progress.hidden = false;
+            progress.max = packets.length;
+            let index = 0;
+            const play = () => {
+                if (closed) return;
+                try {
+                    const samples = waveform(modem,id,packets[index],mode);
+                    const buffer = ctx.createBuffer(1,samples.length,48000);
+                    buffer.getChannelData(0).set(samples);
+                    const source = ctx.createBufferSource();
+                    source.buffer = buffer;
+                    source.connect(ctx.destination);
+                    source.onended = () => {
+                        if (closed) return;
+                        clearInterval(timer);
+                        progress.value = ++index;
+                        if (index<packets.length) next = window.setTimeout(play,gapMs);
+                        else {
+                            finish("Sound played. Check the other screen to confirm receipt.");
+                            action.textContent = "Send again";
+                        }
+                    };
+                    status.textContent = "Sending · "+(index+1)+" of "+packets.length+" bursts";
+                    time.textContent = (index+1)+" / "+packets.length;
+                    progress.value = index;
+                    const began = ctx.currentTime;
+                    source.start();
+                    timer = window.setInterval(() => {
+                        const elapsed = ctx.currentTime-began;
+                        wave(samples.subarray(Math.floor(elapsed*48000)));
+                        progress.value = index+Math.min(1,elapsed/buffer.duration);
+                    },60);
+                } catch { finish("Couldn’t play the signal. Check your speaker and try again."); }
+            };
+            play();
             return;
         }
-        input.getAudioTracks()[0].onended = () => finish("Microphone disconnected. Reconnect it and try again.");
+        input.getAudioTracks()[0].onended = () => finish("Microphone disconnected. Try again.");
         await ctx.audioWorklet.addModule("/assets/sound-input.js");
         if (closed) return;
         const node = processor = new AudioWorkletNode(ctx,"sound-input");
         node.onprocessorerror = () => finish("Audio stopped. Try listening again.");
-        const deadline = performance.now()+30000;
-        let lastPaint = 0;
+        let deadline = performance.now()+30000, lastPaint = 0;
+        const read = reader((done,total)=>{
+            deadline = performance.now()+30000;
+            progress.hidden = false;
+            progress.max = total;
+            progress.value = done;
+            status.textContent = "Received "+done+" of "+total+" parts. Keep both devices still.";
+        });
         node.port.onmessage = ({data}: MessageEvent<Float32Array>) => {
             if (closed) return;
             if (performance.now()-lastPaint > 50) {
@@ -193,53 +233,44 @@ async function start() {
             try {
                 const raw = modem.decode(id,new Uint8Array(data.buffer));
                 if (!raw.length) return;
-                const packet = unpack(new Uint8Array(raw.buffer,raw.byteOffset,raw.length));
-                if (!packet) {
-                    rejected++;
-                    totals();
-                    status.textContent = "Unrecognized signal. Still listening for a Rool message…";
-                    return;
-                }
-                const {text,audible: mode} = packet;
-                completed = true;
-                report(text,mode,encode(modem,id,text,mode).length/48000);
-                received++;
-                totals();
-                finish("Message received");
-                result.textContent = text;
-                result.hidden = false;
-                action.textContent = "Listen again";
-            } catch { finish("Couldn’t read the sound. Try listening again."); }
+                const payload = read(new Uint8Array(raw));
+                if (!payload) return;
+                finish("Received. Wait for the sound to stop before replying.");
+                show(payload);
+            } catch { finish("The signal was damaged. Move closer and send again."); }
         };
-        const analyser = ctx.createAnalyser();
-        const updateLevels = monitor(analyser);
-        ctx.createMediaStreamSource(input).connect(analyser).connect(node).connect(ctx.destination);
-        updateLevels();
+        ctx.createMediaStreamSource(input).connect(node).connect(ctx.destination);
         label.textContent = "Mic on";
-        time.textContent = "30 s";
         status.textContent = "Listening… Tap Send sound on the other device.";
         timer = window.setInterval(() => {
-            updateLevels();
             const left = Math.ceil((deadline-performance.now())/1000);
-            time.textContent = left + " s";
-            if (left <= 0) {
-                expired++;
-                totals();
-                finish("No message received. Move closer, disconnect headphones or try audible tones on the sender.");
-            }
+            time.textContent = left+" s";
+            if (left<=0) finish(progress.hidden ? "No signal. Move closer or try audible tones." :
+                "Some parts are missing. Start listening and resend the whole item.");
         },250);
     } catch (error) {
         const denied = error instanceof DOMException && error.name === "NotAllowedError";
         finish(denied && !sending ? "Microphone blocked. Allow it in site settings, then try again." :
-            sending ? "Couldn’t play the signal. Check your speaker and reload Sound Lab." :
-            "Couldn’t start listening. Check your microphone and use a browser with Web Audio support.");
+            sending ? "Couldn’t send. Check your file and speaker." : "Couldn’t listen. Check your microphone and try again.");
     }
 }
 
 listen.onclick = () => choose(false);
 send.onclick = () => choose(true);
+chooseFile.onclick = () => {
+    if (!file) return picker.click();
+    file = undefined;
+    clearResult();
+    refresh();
+};
+picker.onchange = () => {
+    file = picker.files?.[0];
+    picker.value = "";
+    clearResult();
+    refresh();
+};
 action.onclick = () => { if (cancel) cancel(); else void start(); };
-message.oninput = audible.onchange = refresh;
+message.oninput = audible.onchange = () => { clearResult(); idle(); };
 document.addEventListener("visibilitychange", () => { if (document.hidden) cancel?.(); });
 window.addEventListener("pagehide", () => cancel?.());
 choose(false);

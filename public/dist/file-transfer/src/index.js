@@ -1,7 +1,4 @@
-import { selectedRoute } from "./core/selected-route.js";
-import { disableRoomStun, isRoomTest, markRoomTest } from "./core/room-test.js";
-import { buildId } from "./pwa.js";
-import { monitorPath } from "./core/path-check.js";
+import "./pwa.js";
 import { formatFileSize, formatTimeLeft, getFileCategory } from "./utils/convert.js";
 import { PeerType, ViewPage } from "./types.js";
 import { SenderWS } from "../ws/sender-ws.js";
@@ -42,10 +39,7 @@ recieveFileLocalBtn.addEventListener('click', () => {
     peerType = PeerType.Reciever;
     viewPage = ViewPage.JoinRoom;
     updatePageUI();
-    if (navigator.onLine)
-        code.focus();
-    else
-        document.getElementById("soundReceive").focus();
+    code.focus();
 });
 sendFileLocalBtn.addEventListener("click", () => {
     peerType = PeerType.Sender;
@@ -130,27 +124,17 @@ function updateLocalFileView() {
     }
 }
 const localFileUploadNextBtn = document.getElementById("localFileUploadNextBtn");
-const testStatus = document.getElementById("testStatus");
-let testingRoom = false;
-function enableRoomTest(peer) {
-    testStatus.hidden = false;
-    testingRoom = disableRoomStun(peer.pairingConnection);
-    testStatus.textContent = testingRoom ? "Connection test · STUN server off" :
-        "Test unavailable. Update Rool on both devices and try again.";
-    return testingRoom;
-}
-localFileUploadNextBtn.addEventListener("click", () => startRoom(false));
-document.getElementById("testRoom").onclick = () => startRoom(true);
-function startRoom(test) {
+localFileUploadNextBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
     if (!fileHandles.length || !navigator.onLine || senderWS)
         return;
     viewPage = ViewPage.CreateRoom;
     qrExchangeBackBtn.textContent = "Cancel";
     updatePageUI();
-    void createRoom(test).catch(() => {
+    void createRoom().catch(() => {
         infoBarText.textContent = "Could not connect. Cancel and try again.";
     });
-}
+});
 const qrExchangeBackBtn = document.getElementById("qrExchangeBackBtn");
 const createRoomView = document.getElementById("showQrCard");
 const joinRoomView = document.getElementById("scanQrCard");
@@ -172,8 +156,6 @@ qrExchangeBackBtn.addEventListener("click", (e) => {
 const fileTransferView = document.getElementById("localCardFileTransfer");
 const transferCancleBtn = document.getElementById("transferCancleBtn");
 function endSession() {
-    if (soundAttempt && viewPage !== ViewPage.FilesTransfer)
-        return stopSound();
     if (viewPage === ViewPage.FilesTransfer && peerType === PeerType.Sender && senderWRTC?.finished) {
         location.replace("/");
         return;
@@ -222,53 +204,9 @@ let senderWRTC = null;
 let recieverWRTC = null;
 function trackSession(peer, room) {
     peer.setRoom(room);
-    const panel = document.getElementById("transferRoute");
-    const output = document.getElementById("routeSnapshot");
-    const copy = document.getElementById("copyRoute");
-    const role = peerType === PeerType.Sender ? "sender" : "receiver";
-    let first = "";
-    let last = "";
-    let sequence = 0;
-    // Take a snapshot at pairing so even a short transfer has a report.
-    // Read the current connection again on demand and after recovery.
-    async function snapshot() {
-        const pc = peer.pairingConnection;
-        const request = ++sequence;
-        try {
-            const selected = selectedRoute(await pc.getStats());
-            if (request !== sequence || pc !== peer.pairingConnection)
-                return;
-            if (selected) {
-                const servers = pc.getConfiguration().iceServers ?? [];
-                const stun = servers.some(server => [server.urls].flat().some(url => /^stuns?:/i.test(url)));
-                const path = "STUN server configured · " + (stun ? "yes" : "no") + "\n" + selected.route;
-                first || (first = path);
-                last = "Rool " + buildId + " · " + role + "\n" + path + "\nRound trip · " + selected.latency;
-                if (first !== path)
-                    last += "\n\nFirst observed route\n" + first;
-                output.textContent = last;
-                copy.disabled = false;
-                return;
-            }
-        }
-        catch { /* Stats can disappear when a transfer ends. */ }
-        if (request !== sequence || pc !== peer.pairingConnection)
-            return;
-        output.textContent = last ? "Last available snapshot\n" + last : "No selected route reported. Try refreshing.";
-    }
-    peer.on("safetyCode", () => {
-        panel.hidden = false;
-        void snapshot();
-    });
-    panel.ontoggle = () => { if (panel.open)
-        void snapshot(); };
-    document.getElementById("refreshRoute").onclick = () => void snapshot();
-    copy.onclick = () => void copyToClipBoard(output.textContent);
     const status = document.getElementById("recoveryStatus");
     peer.on("recovery", event => {
         status.textContent = event.status;
-        if (!event.status)
-            void snapshot();
     });
     const visibility = () => peer.setBackground(document.hidden);
     document.addEventListener("visibilitychange", visibility);
@@ -280,9 +218,6 @@ function trackSession(peer, room) {
 const transferTitle = document.getElementById("transferTitle");
 const transferHint = document.getElementById("transferHint");
 function showTransfer(count) {
-    if (soundDialog.open)
-        soundDialog.close();
-    clearInterval(progressTimer);
     const sending = peerType === PeerType.Sender;
     transferTitle.textContent = sending ? "Sending files" : "Receiving files";
     transferHint.textContent = "Keep both devices awake until the transfer finishes.";
@@ -310,50 +245,7 @@ pauseToggleBtn.addEventListener("click", () => {
     if (recieverWRTC)
         recieverWRTC.onTransferPause();
 });
-function watchRoom(peer, status) {
-    const pc = peer.pairingConnection;
-    const report = document.getElementById("roomReport");
-    const stats = document.getElementById("roomStats");
-    report.hidden = false;
-    status.textContent = "Connecting devices…";
-    function render(summary) {
-        stats.textContent = `Build ${buildId} · ICE ${pc.iceConnectionState} · WebRTC ${pc.connectionState} · Rejected routes ${peer.rejectedCandidates} · ${summary}`;
-    }
-    const monitor = monitorPath(pc, render);
-    render(monitor.summary());
-    let finished = false;
-    const timer = window.setTimeout(() => finish(monitor.failure()), 30000);
-    function finish(reason = "") {
-        if (finished)
-            return;
-        finished = true;
-        monitor.stop();
-        clearTimeout(timer);
-        pc.removeEventListener("connectionstatechange", changed);
-        peer.off("safetyCode", verified);
-        if (reason) {
-            if (testingRoom) {
-                testStatus.textContent = "Connection test · Couldn’t connect without a STUN server";
-                report.setAttribute("open", "");
-            }
-            render(monitor.summary());
-            status.textContent = reason;
-        }
-        else
-            report.hidden = true;
-    }
-    const verified = () => finish();
-    function changed() {
-        if (pc.connectionState === "failed" || pc.connectionState === "closed")
-            finish(monitor.failure());
-        else if (pc.connectionState === "connected")
-            status.textContent = "Connected. Preparing safety codes…";
-    }
-    peer.on("safetyCode", verified);
-    pc.addEventListener("connectionstatechange", changed);
-    return () => finish("Couldn’t read the connection details. Open the latest Rool on both devices and create a new code.");
-}
-async function createRoom(test) {
+async function createRoom() {
     if (infoBarText)
         infoBarText.textContent = "Creating link…";
     if (infoBar)
@@ -365,8 +257,6 @@ async function createRoom(test) {
             status.textContent = "Room unavailable. Check your connection and cancel to try again.";
     });
     senderWRTC = new PeerTransfer(PeerType.Sender, fileHandles);
-    if (test && !enableRoomTest(senderWRTC))
-        return;
     senderWRTC.on("error", (error) => popoverUI("error", error.message));
     senderWS.on("roomCreate", (payload) => {
         const code = payload.code;
@@ -389,18 +279,9 @@ async function createRoom(test) {
             infoBarText.textContent = "Waiting for the receiver…";
     });
     senderWS.on("answer", (payload) => {
-        if (!senderWRTC)
-            return;
-        if (testingRoom) {
-            if (!isRoomTest(payload.value)) {
-                testStatus.textContent = "Test inconclusive. Update the receiver and create a new code.";
-                infoBarText.textContent = "The receiver didn’t confirm the test setting.";
-                return;
-            }
-            testStatus.textContent = "Connection test · STUN servers off on both devices";
-        }
-        const reject = watchRoom(senderWRTC, infoBarText);
-        void senderWRTC.setAnswer(payload.value).catch(reject);
+        senderWRTC?.setAnswer(payload.value);
+        if (infoBarText)
+            infoBarText.textContent = "Connecting devices…";
     });
     senderWS.on("recieverCandidates", (payload) => {
         senderWRTC?.addRemoteCandidate(payload.value);
@@ -409,7 +290,7 @@ async function createRoom(test) {
         const offerJson = payload.value;
         if (!senderWS || !offerJson)
             return;
-        senderWS.sendOffer(testingRoom ? markRoomTest(offerJson) : offerJson);
+        senderWS.sendOffer(offerJson);
     });
     senderWRTC.on("senderCandidates", (payload) => {
         const candidateJson = payload.value;
@@ -417,19 +298,13 @@ async function createRoom(test) {
             return;
         senderWS.sendSenderCandidates(candidateJson);
     });
-    senderWRTC.on("safetyCode", ({ value }) => privacyPopover(value));
-    bindSender(senderWRTC);
-    await senderWS.init();
-    if (!createdRoomCodeText?.textContent)
-        return;
-    await senderWRTC.initWRTC();
-    const createRoomCodeCont = document.getElementById("createRoomCodeCont");
-    createRoomCodeCont?.classList.remove("hidden");
-}
-function bindSender(peer) {
+    senderWRTC.on("safetyCode", (payload) => {
+        const safetyCode = payload.value;
+        privacyPopover(safetyCode);
+    });
     let fileProgressElms = [];
     let fileProgressAnims = [];
-    peer.on("fileInfo", (payload) => {
+    senderWRTC.on("fileInfo", (payload) => {
         senderWS?.close();
         const filesInfoList = payload.files;
         fileProgressElms = filesInfoList.map((fil) => {
@@ -462,7 +337,7 @@ function bindSender(peer) {
         });
         showTransfer(filesInfoList.length);
     });
-    peer.on("progress", (payload) => {
+    senderWRTC.on("progress", (payload) => {
         const { fileId, progressRatio, timeLeft, speed, of, reset } = payload;
         const filePrgAnim = fileProgressAnims.find(fpa => fpa.fileId === fileId);
         const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
@@ -477,7 +352,7 @@ function bindSender(peer) {
         const targetRadian = progressRatio * (2 * Math.PI);
         smoothProgressTo(targetRadian, filePrgAnim, reset);
     });
-    peer.on("transferPause", (payload) => {
+    senderWRTC.on("transferPause", (payload) => {
         const { by, paused } = payload;
         if (by === "remote")
             applyRemotePause(paused, "reciever");
@@ -486,7 +361,7 @@ function bindSender(peer) {
             pauseToggleBtn.classList.toggle("paused", paused);
         }
     });
-    peer.on("filePause", (payload) => {
+    senderWRTC.on("filePause", (payload) => {
         const { fileId, by, paused } = payload;
         const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
         if (!filePrgElm?.elms)
@@ -499,7 +374,7 @@ function bindSender(peer) {
             filePrgElm.elms.pauseBtnElm.classList.toggle("paused", paused);
         }
     });
-    peer.on("fileUploadComplete", (payload) => {
+    senderWRTC.on("fileUploadComplete", (payload) => {
         const { fileId } = payload;
         const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
         if (!filePrgElm?.elms)
@@ -507,6 +382,12 @@ function bindSender(peer) {
         filePrgElm.elms.uploadStatusElm.textContent = "Sent";
         finishFile(filePrgElm.elms);
     });
+    await senderWS.init();
+    if (!createdRoomCodeText?.textContent)
+        return;
+    await senderWRTC.initWRTC();
+    const createRoomCodeCont = document.getElementById("createRoomCodeCont");
+    createRoomCodeCont?.classList.remove("hidden");
 }
 roomJoinBtn?.addEventListener("click", async () => {
     if (recieverWS || !navigator.onLine)
@@ -527,7 +408,6 @@ roomJoinBtn?.addEventListener("click", async () => {
         infoBarR.classList.add("show-info");
     if (infoBarTextR)
         infoBarTextR.textContent = "Joining…";
-    document.getElementById("soundReceive").hidden = true;
     recieverWS = new RecieverWS();
     recieverWS.on("error", () => {
         if (viewPage !== ViewPage.JoinRoom)
@@ -550,30 +430,23 @@ roomJoinBtn?.addEventListener("click", async () => {
             infoBarTextR.textContent = "Waiting for the sender…";
     });
     recieverWS.on("offer", async (payload) => {
-        if (!recieverWRTC)
-            return;
-        if (isRoomTest(payload.value) && !enableRoomTest(recieverWRTC)) {
-            infoBarTextR.textContent = "Couldn’t disable the STUN server.";
-            return;
-        }
-        const reject = watchRoom(recieverWRTC, infoBarTextR);
-        await recieverWRTC.setOffer(payload.value).catch(reject);
+        recieverWRTC?.setOffer(payload.value);
+        if (infoBarTextR)
+            infoBarTextR.textContent = "Connecting devices…";
     });
     recieverWS.on("senderCandidates", (payload) => {
         recieverWRTC?.addRemoteCandidate(payload.value);
     });
     recieverWRTC.on("answer", (payload) => {
-        recieverWS?.sendAnswer(testingRoom ? markRoomTest(payload.value) : payload.value);
+        recieverWS?.sendAnswer(payload.value);
     });
     recieverWRTC.on("recieverCandidates", (payload) => {
         recieverWS?.sendRecieverCandidates(payload.value);
     });
-    recieverWRTC.on("safetyCode", ({ value }) => privacyPopover(value));
-    bindReceiver(recieverWRTC);
-    await recieverWRTC.initWRTC();
-    await recieverWS.init(roomCode);
-});
-function bindReceiver(peer) {
+    recieverWRTC.on("safetyCode", (payload) => {
+        const safetyCode = payload.value;
+        privacyPopover(safetyCode);
+    });
     let fileProgressElms = [];
     let fileProgressAnims = [];
     const selectedFileIdsForDwnld = new Map();
@@ -603,7 +476,7 @@ function bindReceiver(peer) {
             popoverUI("error", "Could not save the file. Try Save again.");
         }
     }
-    peer.on("fileInfo", (payload) => {
+    recieverWRTC.on("fileInfo", (payload) => {
         for (const file of payload.files)
             names.set(file.fileId, file.fileName);
         recieverWS?.close();
@@ -653,7 +526,7 @@ function bindReceiver(peer) {
         });
         showTransfer(filesInfoList.length);
     });
-    peer.on("progress", (payload) => {
+    recieverWRTC.on("progress", (payload) => {
         const { fileId, progressRatio, timeLeft, speed, of, reset } = payload;
         const filePrgAnim = fileProgressAnims.find(fpa => fpa.fileId === fileId);
         const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
@@ -668,21 +541,21 @@ function bindReceiver(peer) {
         const targetRadian = progressRatio * (2 * Math.PI);
         smoothProgressTo(targetRadian, filePrgAnim);
     });
-    peer.on("isHashing", (payload) => {
+    recieverWRTC.on("isHashing", (payload) => {
         const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === payload.fileId);
         if (!filePrgElm?.elms)
             throw new Error("no progress percentage element found for fileId: " + payload.fileId);
         filePrgElm.elms.uploadStatusElm.textContent = "Checking file…";
         filePrgElm.elms.pauseBtnElm.disabled = true;
     });
-    peer.on("isFileValid", ({ fileId, isValid }) => {
+    recieverWRTC.on("isFileValid", ({ fileId, isValid }) => {
         const row = fileProgressElms.find(item => item.fileId === fileId)?.elms;
         if (!row || isValid)
             return;
         row.uploadStatusElm.textContent = "Verification failed. Send this file again.";
         finishFile(row);
     });
-    peer.on("fileReady", ({ fileId }) => {
+    recieverWRTC.on("fileReady", ({ fileId }) => {
         const row = fileProgressElms.find(item => item.fileId === fileId)?.elms;
         if (!row)
             return;
@@ -696,7 +569,7 @@ function bindReceiver(peer) {
         selectedFileIdsForDwnld.set(fileId, true);
         updateSelection();
     });
-    peer.on("transferPause", (payload) => {
+    recieverWRTC.on("transferPause", (payload) => {
         const { by, paused } = payload;
         if (by === "remote")
             applyRemotePause(paused, "sender");
@@ -705,7 +578,7 @@ function bindReceiver(peer) {
             pauseToggleBtn.classList.toggle("paused", paused);
         }
     });
-    peer.on("filePause", (payload) => {
+    recieverWRTC.on("filePause", (payload) => {
         const { fileId, by, paused } = payload;
         const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
         if (!filePrgElm?.elms)
@@ -719,7 +592,7 @@ function bindReceiver(peer) {
             filePrgElm.elms.pauseBtnElm.classList.toggle("paused", paused);
         }
     });
-    downloadBtn.onclick = async () => {
+    downloadBtn.addEventListener("click", async () => {
         saving = true;
         updateSelection();
         const ids = fileProgressElms.map(item => item.fileId).filter(id => selectedFileIdsForDwnld.get(id));
@@ -727,17 +600,15 @@ function bindReceiver(peer) {
             await saveFile(id);
         saving = false;
         updateSelection();
-    };
-}
+    });
+    await recieverWRTC.initWRTC();
+    await recieverWS.init(roomCode);
+});
 const popoverElm = document.getElementById("privacyPopover");
 function privacyPopover(safetyNum) {
     const numDisplayElm = document.getElementById("safetyNum");
     if (!popoverElm || !numDisplayElm)
         throw new Error("Privacy popover element not on the DOM");
-    if (testingRoom) {
-        testStatus.textContent = "Connection test passed · STUN server off";
-        document.getElementById("testSuccess").hidden = false;
-    }
     numDisplayElm.textContent = safetyNum;
     popoverElm.showPopover();
     document.querySelector("main").inert = true;
@@ -746,15 +617,8 @@ function privacyPopover(safetyNum) {
 const safetyCodeMatchBtn = document.getElementById("privacyBtnMatch");
 const safetyCodeBypassBtn = document.getElementById("privacyBtnBypass");
 function confirmConnection(verified) {
-    if (soundAttempt && !verified)
-        return;
     popoverElm?.hidePopover();
     document.querySelector("main").inert = false;
-    if (soundAttempt) {
-        showSoundStatus(3, "Waiting for the other device to confirm…");
-        soundDialog.showModal();
-        document.getElementById("soundCancel").focus();
-    }
     const sending = peerType === PeerType.Sender;
     (sending ? infoBarText : infoBarTextR).textContent = "Waiting for the other device to confirm…";
     (sending ? senderWRTC : recieverWRTC)?.onPrivaryPopoverConfirm(verified);
@@ -922,205 +786,3 @@ function smoothProgressTo(targetAngle, animMap, reset = false) {
     }
     animMap.animId = requestAnimationFrame(renderFrame);
 }
-const soundDialog = document.getElementById("soundDialog");
-const soundStart = document.getElementById("soundStart");
-const soundSetup = document.getElementById("soundSetup");
-const soundSteps = document.getElementById("soundSteps");
-const soundStatus = document.getElementById("soundStatus");
-const soundProgress = document.getElementById("soundProgress");
-const tone = document.getElementById("pairAudible");
-let soundAttempt;
-let soundReport;
-const diagnostics = document.getElementById("soundDiagnostics");
-const logDetails = document.getElementById("soundDetails");
-const logText = document.getElementById("soundLog");
-const feedback = document.getElementById("soundFeedback");
-function resetReport(report) {
-    soundReport = report;
-    diagnostics.hidden = !report;
-    logDetails.open = false;
-    logText.value = feedback.textContent = "";
-}
-logDetails.ontoggle = () => {
-    if (logDetails.open)
-        logText.value = soundReport?.text() ?? "";
-};
-document.getElementById("soundCopy").onclick = async () => {
-    const report = soundReport;
-    if (!report)
-        return;
-    const text = report.text();
-    try {
-        await navigator.clipboard.writeText(text);
-        if (report === soundReport)
-            feedback.textContent = "Log copied";
-    }
-    catch {
-        if (report !== soundReport)
-            return;
-        feedback.textContent = "Select and copy the log below.";
-        logDetails.open = true;
-        logText.value = text;
-        logText.focus();
-        logText.select();
-    }
-};
-document.getElementById("soundSave").onclick = () => {
-    if (!soundReport)
-        return;
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([soundReport.text()], { type: "text/plain" }));
-    link.download = "rool-" + (soundReport.sender ? "sender" : "receiver") + "-" + Date.now() + ".txt";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-};
-let progressTimer = 0;
-function showSoundStatus(step, text, seconds) {
-    clearInterval(progressTimer);
-    soundStatus.textContent = text;
-    soundSteps.querySelectorAll("li").forEach((item, i) => {
-        if (i + 1 === step)
-            item.setAttribute("aria-current", "step");
-        else
-            item.removeAttribute("aria-current");
-    });
-    soundProgress.removeAttribute("value");
-    if (seconds) {
-        const start = performance.now();
-        soundProgress.value = 0;
-        progressTimer = window.setInterval(() => {
-            soundProgress.value = (performance.now() - start) / (seconds * 1000);
-        }, 100);
-    }
-}
-function openSound() {
-    if (senderWS || recieverWS || soundAttempt)
-        return;
-    const sending = peerType === PeerType.Sender;
-    if (sending && !fileHandles.length)
-        return;
-    document.getElementById("soundInstructions").textContent = sending ?
-        "On the other device, choose Receive files → Pair by sound → Start listening. Then start here." :
-        "Start listening here first. On the sender, choose Send files, select files and tap Pair by sound.";
-    document.getElementById("toneChoice").hidden = !sending;
-    soundStart.textContent = sending ? "Start pairing" : "Start listening";
-    soundSetup.hidden = soundStart.hidden = false;
-    soundSteps.hidden = true;
-    soundStatus.textContent = "";
-    soundDialog.showModal();
-    soundStart.focus();
-}
-function stopSound(reason = "") {
-    if (viewPage === ViewPage.FilesTransfer)
-        return;
-    clearInterval(progressTimer);
-    soundReport?.stop(reason ? "Pairing failed" : "Cancelled");
-    if (!reason)
-        resetReport();
-    else if (soundReport) {
-        logText.value = soundReport.text();
-        feedback.textContent = "";
-    }
-    soundAttempt?.abort();
-    soundAttempt = undefined;
-    (senderWRTC ?? recieverWRTC)?.cancelLocalPairing();
-    senderWRTC = recieverWRTC = null;
-    if (popoverElm?.matches(":popover-open"))
-        popoverElm.hidePopover();
-    document.querySelector("main").inert = false;
-    document.body.classList.remove("soundSession");
-    soundDialog.close();
-    if (reason) {
-        openSound();
-        soundStatus.textContent = reason;
-        soundStart.textContent = "Try again";
-    }
-}
-async function startSound() {
-    if (soundAttempt || peerType === null)
-        return;
-    const modules = await import("./sound/pair.js").catch(() => null);
-    if (!soundDialog.open || soundAttempt)
-        return;
-    if (!modules) {
-        soundStatus.textContent = "Sound pairing unavailable. Reload Rool while online and retry.";
-        return;
-    }
-    const { pairBySound, SoundReport } = modules;
-    const attempt = soundAttempt = new AbortController();
-    const sender = peerType === PeerType.Sender;
-    const report = new SoundReport(buildId, sender);
-    resetReport(report);
-    document.body.classList.add("soundSession");
-    soundSteps.hidden = false;
-    soundSetup.hidden = soundStart.hidden = true;
-    document.getElementById("soundCancel").focus();
-    let verifying = false;
-    let watchdog = 0;
-    attempt.signal.addEventListener("abort", () => clearTimeout(watchdog), { once: true });
-    const createPeer = (pc) => {
-        const peer = new PeerTransfer(sender ? PeerType.Sender : PeerType.Reciever, sender ? fileHandles : [], undefined, undefined, pc);
-        if (sender)
-            senderWRTC = peer;
-        else
-            recieverWRTC = peer;
-        peer.on("error", error => {
-            if (attempt.signal.aborted)
-                return;
-            report.error("Peer", error);
-            if (viewPage === ViewPage.FilesTransfer)
-                popoverUI("error", error.message);
-            else
-                stopSound("Connection interrupted. Try again on both devices.");
-        });
-        peer.on("safetyCode", ({ value }) => {
-            if (attempt.signal.aborted || verifying)
-                return;
-            report.stop("Safety code ready");
-            verifying = true;
-            clearTimeout(watchdog);
-            clearInterval(progressTimer);
-            soundDialog.close();
-            if (sender)
-                bindSender(peer);
-            else
-                bindReceiver(peer);
-            privacyPopover(value);
-        });
-        return peer;
-    };
-    try {
-        await pairBySound(createPeer, sender, tone.checked, showSoundStatus, attempt.signal, report);
-        if (attempt.signal.aborted || verifying)
-            return;
-        showSoundStatus(3, "Connecting devices…");
-        report.line("Sound exchange finished. Waiting for safety code");
-        watchdog = window.setTimeout(() => {
-            report.line("Safety code timeout");
-            stopSound("Couldn’t connect. Check both devices are on the same Wi-Fi and try again.");
-        }, 30000);
-    }
-    catch (error) {
-        if (attempt.signal.aborted || viewPage === ViewPage.FilesTransfer)
-            return;
-        report.error("Pairing", error);
-        const reason = error instanceof DOMException ?
-            (error.name === "NotAllowedError" ? "Allow microphone access in site settings and retry." :
-                "Couldn’t pair. Check your microphone and Wi-Fi, then retry on both devices.") :
-            error instanceof Error ? error.message : "Pairing failed. Try again.";
-        stopSound(reason);
-    }
-}
-document.getElementById("soundSend").onclick = openSound;
-document.getElementById("soundReceive").onclick = openSound;
-soundStart.onclick = startSound;
-document.getElementById("soundCancel").onclick = () => stopSound();
-soundDialog.oncancel = event => { event.preventDefault(); stopSound(); };
-document.addEventListener("visibilitychange", () => {
-    if (document.hidden && soundAttempt && soundDialog.open) {
-        soundReport?.line("Page hidden");
-        stopSound("Pairing stopped. Keep both screens open and try again.");
-    }
-});
-window.addEventListener("pagehide", () => { if (soundAttempt)
-    stopSound(); });

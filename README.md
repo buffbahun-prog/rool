@@ -1,6 +1,6 @@
 # Rool
 
-Rool connects devices for **Files**, **Chat** and **Games**. Sound Lab, Speed test and Help are in the footer.
+Rool connects devices for **Files**, **Chat** and **Games**. When offline, open **Share by sound** from Files or Chat.
 
 ## Files
 
@@ -22,58 +22,24 @@ After setup you can reopen the app, choose files and enter a room code offline. 
 
 New links use `/?roomCode=ABCDE`. Cloudflare redirects old `/file-transfer/` links to the root and retains the query. Updates activate after all tabs running the previous version close.
 
-## Troubleshoot file pairing
+## Share by sound
 
-Compare the six-character builds beside **App available offline**. If an update is waiting, finish active transfers, close all Rool tabs and installed windows, then reopen online. When pairing stalls, expand **Connection details** on both devices. A route accepted by the browser may still be unreachable. Compare checks sent, replies and incoming checks. Counts are peak observations and may miss brief attempts. These pre-connection reports omit addresses, room codes and file names.
+Open Rool online once on each device and wait for **App available offline**. When offline, choose **Share by sound** in Files or Chat. If your browser still reports online on a disconnected Wi-Fi network, the cached page is also available at `/?sound`.
 
-After confirming the safety codes in a file-code transfer, open **Connection details** on each transfer screen and select **Copy details**. The report shows the selected candidate types, IP addresses and ports when available, protocol, local interface and round-trip time. Share it privately. Each browser may conceal different fields. Rool takes a snapshot when the safety code appears, after reconnection and when you open or refresh the panel. A configured STUN server alone does not tell you which route was selected.
+1. Place devices about 20 cm apart in a quiet room. Disconnect headphones, use moderate volume and keep both screens awake.
+2. On one device choose **Start listening**, allow microphone access and wait for **Mic on**.
+3. On the other choose **Send**. Type or paste text, or choose one file. Check the estimated duration before tapping **Send sound**.
+4. Confirm receipt on the listening device and choose **Copy text** or **Save file**. Wait for playback to end before switching roles. If reception fails, try audible tones at low volume and resend.
 
-If checks go unanswered, allow local network access if prompted. Try the same transfer on a phone hotspot to isolate the original Wi-Fi network.
+Text and files are limited to 4,096 bytes each. A full-size item takes roughly four minutes. The speaker broadcasts the data itself without WebRTC, room signaling or Wi-Fi. Nearby listeners can receive unencrypted messages, filenames and files. Proximity does not authenticate the sender. Avoid sensitive data and only open files you trust.
 
-## Test a file code without STUN
-
-Update both devices, stay online and use the same Wi-Fi. On the sender select a small file, then choose **Connection test → Test without STUN**. On the receiver use **Receive files** and enter the code as usual. The room still uses Durable Objects and trickled ICE. The offer requests an empty ICE server list and the answer acknowledges it. No settings persist after leaving the room.
-
-Matching safety codes show that this setup can connect without a STUN server. You can cancel there. If it fails, compare **Connection details** on both devices with a normal room on the same network. A failed attempt alone cannot establish where packets were lost.
-
-## Pair files by sound (experimental)
-
-After both devices have cached this version, join the same private Wi-Fi. The router can be disconnected from the internet. Keep both screens awake, disconnect headphones and place the devices about 20 cm apart at moderate speaker volume.
-
-1. On the receiver choose **Receive files → Pair by sound → Start listening**. Allow microphone access. Wait for **Listening**.
-2. On the sender choose **Send files**, select files and choose **Pair by sound → Start pairing**. Allow microphone access. The receiver replies automatically. Both devices use their microphones and speakers.
-3. Compare the safety codes in person. Confirm on each device only if they match. Save verified files as usual.
-
-If either device times out, restart on the receiver first. Try **Use audible tones** on the sender at low volume. The receiver replies in the same band. High-frequency tones can also be audible. Nearby microphones can capture setup information including local addresses. Avoid pairing in public. Microphones stop after signaling, on cancellation or timeout, or when the pairing screen is hidden.
-
-Update both devices before pairing. Version 5 uses non-trickle ICE. Each browser waits for ICE gathering to complete and sends its full data-only local description in one logical message. The offer and answer retain their embedded host candidates. Sound pairing uses no room server, STUN server or TURN relay, even when online. All files use the original data channel, regardless of size. Regular room-code transfers are unchanged.
-
-Both directions use the fastest tone preset. Each description is compressed losslessly into up to 16 numbered sound frames with checksums and error correction. Incomplete or oversized descriptions fail instead of sending partial information. Both devices need a direct network route. If checks go unanswered on both ends, try a phone hotspot. If the link drops, restart pairing.
-
-If pairing fails, use **Copy log** or **Save .txt** on each device before retrying. Compare the attempt IDs, offer and answer endpoints, timestamps and per-route counters. Logs include IP addresses and ports. Keep them private. Rool keeps the report in memory and never uploads it. No raw SDP, microphone samples, credentials, safety codes or file details are included.
-
-## Sound Lab
-
-Open **Sound Lab** in the footer or visit `/?sound` on both devices. Once both have cached this version, you can test in airplane mode. This experiment broadcasts short unencrypted text to nearby microphones. Avoid private information. Existing room setup and WebRTC signaling are unchanged.
-
-1. Place the devices about 20 cm apart. Use built-in speakers and moderate volume.
-2. On the receiver choose **Start listening**, grant microphone permission and wait for **Mic on**.
-3. On the sender choose **Send** and tap **Send sound**. Check the other screen for the exact text. The sender cannot confirm receipt.
-4. If nothing arrives, try **Use audible tones** at low volume. The receiver accepts either mode. Reverse roles to check both directions.
-
-Listening ends after one valid message, 30 seconds, Stop, switching modes or leaving the page. Audio is processed locally without saving recordings. Test messages have a 64-byte UTF-8 limit.
-
-### Comparing devices
-
-For consistent results, start a fresh page for each combination of device direction, tone mode, distance and noise level. Try ten listens with one send each. Let failed listens time out. Repeat at 20 cm, 50 cm and 1 m in quiet and noisy rooms. **Test details** shows in-memory counts, digital frequency band peaks, nominal signal duration and payload throughput. Success measures completed listening windows, excluding cancellations. It cannot count undetected individual sends. Peak readings depend on the microphone and processing.
-
-The bundled [ggwave 0.4.0](https://www.npmjs.com/package/ggwave/v/0.4.0) browser build in `public/assets/ggwave.js` includes WebAssembly and Reed–Solomon error correction. See `ggwave-LICENSE.txt`. The default high band is approximately 15–19.5 kHz and may be audible. The fallback is approximately 1.9–6.4 kHz. Rool validates the frame version and CRC32 before displaying plain text. Microphone access requires HTTPS or localhost and AudioWorklet support.
+Each burst carries up to 124 payload bytes with ggwave error correction. One extra XOR frame per group of two to four data frames can recover one missing frame in that group. Per-frame and whole-item checksums detect corruption. Incomplete items cannot be saved. The microphone stops after one item, 30 seconds without a valid new part, cancellation or leaving the screen. No recording is stored.
 
 ## Pause and recovery
 
 Either device can pause an individual file or the whole transfer. Resume each pause on the device that requested it. Chunks already on the wire can still arrive.
 
-For room-code transfers, hiding an active transfer suspends the sender. Reopen the same tab or app on both devices with internet access. They rejoin the same Durable Object room and negotiate a new WebRTC channel using signed connection descriptions. The transfer keeps its workers and received-chunk bitmap, then checks for missing chunks before verification. Manual pauses stay in effect.
+Hiding an active transfer suspends the sender. Reopen the same tab or app on both devices with internet access. They rejoin the same Durable Object room and negotiate a new WebRTC channel using signed connection descriptions. The transfer keeps its workers and received-chunk bitmap, then checks for missing chunks before verification. Manual pauses stay in effect.
 
 Both devices must have this version. Recovery requires the original running sessions, including their in-memory keys. A reload, force-quit or OS eviction requires pairing again. Use **End transfer** to leave a transfer if the other device cannot return.
 
