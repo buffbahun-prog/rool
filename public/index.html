@@ -339,6 +339,13 @@
       <button id="transferCancleBtn" class="back">End transfer</button>
       <h2 id="transferTitle">File transfer</h2>
       <p id="transferHint" role="status"></p>
+      <details id="transferRoute" hidden>
+        <summary>Connection details</summary>
+        <pre id="routeSnapshot">Reading the selected route…</pre>
+        <p>May include IP addresses and ports. Share privately.</p>
+        <button id="copyRoute" disabled>Copy details</button>
+        <button id="refreshRoute">Refresh</button>
+      </details>
       <p id="recoveryStatus" role="status"></p>
       <p id="peerPauseBar" role="status"><span id="peerPauseText"></span></p>
       <button id="pauseToggle">Pause all</button>

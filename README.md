@@ -24,7 +24,9 @@ New links use `/?roomCode=ABCDE`. Cloudflare redirects old `/file-transfer/` lin
 
 ## Troubleshoot file pairing
 
-Compare the six-character builds beside **App available offline**. If an update is waiting, finish active transfers, close all Rool tabs and installed windows, then reopen online. When pairing stalls, expand **Connection details** on both devices. A route accepted by the browser may still be unreachable. Compare checks sent, replies and incoming checks. Counts are peak observations and may miss brief attempts. Reports omit addresses, room codes and file names.
+Compare the six-character builds beside **App available offline**. If an update is waiting, finish active transfers, close all Rool tabs and installed windows, then reopen online. When pairing stalls, expand **Connection details** on both devices. A route accepted by the browser may still be unreachable. Compare checks sent, replies and incoming checks. Counts are peak observations and may miss brief attempts. These pre-connection reports omit addresses, room codes and file names.
+
+After confirming the safety codes in a file-code transfer, open **Connection details** on each transfer screen and select **Copy details**. The report shows the selected candidate types, IP addresses and ports when available, protocol, local interface and round-trip time. Share it privately. Each browser may conceal different fields. Rool takes a snapshot when the safety code appears, after reconnection and when you open or refresh the panel. A configured STUN server alone does not tell you which route was selected.
 
 If checks go unanswered, allow local network access if prompted. Try the same transfer on a phone hotspot to isolate the original Wi-Fi network.
 
