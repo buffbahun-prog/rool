@@ -1,4 +1,5 @@
 import { Orbit, compass } from "./orbit.js";
+import { interior } from "./interior.js";
 import { globe } from "./globe.js";
 import { ReadyGate } from "./ready.js";
 import { Rally, step, tilt } from "./engine.js";
@@ -8,13 +9,30 @@ import { PadLink } from "./link.js";
 const el = (id) => document.getElementById(id);
 const names = ["P1 · Bottom", "P2 · Top"];
 const buttons = (id) => el(id);
-function orbitLayout() {
+function orbitLayout(canvas, game) {
     document.body.classList.add("orbitHost");
     const bar = document.querySelector(".rallyNav");
     bar.insertBefore(document.querySelector(".scoreStrip"), el("gameMusic"));
     bar.appendChild(el("gamePause"));
+    const view = document.createElement("button");
+    const inside = interior(canvas, game);
+    let outside;
+    let draw = inside;
+    function switchView() {
+        const internal = draw === inside;
+        document.body.classList.toggle("insideView", internal);
+        view.textContent = internal ? "Globe view" : "Inside view";
+        canvas.setAttribute("aria-label", internal ? "Orbit Rally inside each hemisphere" : "Orbit Rally globe");
+    }
+    view.onclick = () => {
+        draw = draw === inside ? (outside ?? (outside = globe(canvas, game))) : inside;
+        switchView();
+    };
+    switchView();
+    bar.insertBefore(view, el("gameMusic"));
+    const render = (moving) => draw(moving);
     if (!document.fullscreenEnabled)
-        return;
+        return render;
     const toggle = document.createElement("button");
     const refresh = () => {
         toggle.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
@@ -34,18 +52,18 @@ function orbitLayout() {
     };
     document.addEventListener("fullscreenchange", refresh);
     bar.appendChild(toggle);
+    return render;
 }
 export function host(count, orbit = false) {
     const game = orbit ? new Orbit(count) : new Rally(count);
     const field = el("field");
     if (orbit) {
-        orbitLayout();
         el("gameTitle").firstChild.textContent = "Orbit ";
         field.setAttribute("aria-label", "Orbit Rally spherical court");
     }
     const music = soundtrack(buttons("gameMusic"));
     const cues = [new PadCues(), new PadCues()];
-    const draw = game instanceof Orbit ? globe(field, game) : renderer(field, game);
+    const draw = game instanceof Orbit ? orbitLayout(field, game) : renderer(field, game);
     const axes = [0, 0, 0, 0];
     const seen = [0, 0];
     const links = [];
