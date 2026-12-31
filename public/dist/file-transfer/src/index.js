@@ -1,6 +1,7 @@
 import { connectRoutes, privateIPv4, routesFor } from "./sound/description.js";
 import { pairBySound } from "./sound/pair.js";
-import "./pwa.js";
+import { buildId } from "./pwa.js";
+import { monitorPath } from "./core/path-check.js";
 import { formatFileSize, formatTimeLeft, getFileCategory } from "./utils/convert.js";
 import { PeerType, ViewPage } from "./types.js";
 import { SenderWS } from "../ws/sender-ws.js";
@@ -255,6 +256,45 @@ pauseToggleBtn.addEventListener("click", () => {
     if (recieverWRTC)
         recieverWRTC.onTransferPause();
 });
+function watchRoom(peer, status) {
+    const pc = peer.pairingConnection;
+    const report = document.getElementById("roomReport");
+    const stats = document.getElementById("roomStats");
+    report.hidden = false;
+    status.textContent = "Connecting devices…";
+    function render(summary) {
+        stats.textContent = `Build ${buildId} · ICE ${pc.iceConnectionState} · WebRTC ${pc.connectionState} · Rejected routes ${peer.rejectedCandidates} · ${summary}`;
+    }
+    const monitor = monitorPath(pc, render);
+    render(monitor.summary());
+    let finished = false;
+    const timer = window.setTimeout(() => finish(monitor.failure()), 30000);
+    function finish(reason = "") {
+        if (finished)
+            return;
+        finished = true;
+        monitor.stop();
+        clearTimeout(timer);
+        pc.removeEventListener("connectionstatechange", changed);
+        peer.off("safetyCode", verified);
+        if (reason) {
+            render(monitor.summary());
+            status.textContent = reason;
+        }
+        else
+            report.hidden = true;
+    }
+    const verified = () => finish();
+    function changed() {
+        if (pc.connectionState === "failed" || pc.connectionState === "closed")
+            finish(monitor.failure());
+        else if (pc.connectionState === "connected")
+            status.textContent = "Connected. Preparing safety codes…";
+    }
+    peer.on("safetyCode", verified);
+    pc.addEventListener("connectionstatechange", changed);
+    return () => finish("Couldn’t read the connection details. Open the latest Rool on both devices and create a new code.");
+}
 async function createRoom() {
     if (infoBarText)
         infoBarText.textContent = "Creating link…";
@@ -289,12 +329,12 @@ async function createRoom() {
             infoBarText.textContent = "Waiting for the receiver…";
     });
     senderWS.on("answer", (payload) => {
-        senderWRTC?.setAnswer(payload.value);
-        if (infoBarText)
-            infoBarText.textContent = "Connecting devices…";
+        if (!senderWRTC)
+            return;
+        const reject = watchRoom(senderWRTC, infoBarText);
+        void senderWRTC.setAnswer(payload.value).catch(reject);
     });
     senderWS.on("recieverCandidates", (payload) => {
-        console.log("reciever candidates", payload);
         senderWRTC?.addRemoteCandidate(payload.value);
     });
     senderWRTC.on("offer", (payload) => {
@@ -442,10 +482,10 @@ roomJoinBtn?.addEventListener("click", async () => {
             infoBarTextR.textContent = "Waiting for the sender…";
     });
     recieverWS.on("offer", async (payload) => {
-        console.log("offer", payload.value);
-        recieverWRTC?.setOffer(payload.value);
-        if (infoBarTextR)
-            infoBarTextR.textContent = "Connecting devices…";
+        if (!recieverWRTC)
+            return;
+        const reject = watchRoom(recieverWRTC, infoBarTextR);
+        await recieverWRTC.setOffer(payload.value).catch(reject);
     });
     recieverWS.on("senderCandidates", (payload) => {
         recieverWRTC?.addRemoteCandidate(payload.value);
@@ -902,6 +942,7 @@ async function startSound() {
             senderWRTC = peer;
         else
             recieverWRTC = peer;
+        let monitor;
         let watchdog = 0;
         let verifying = false;
         let checking = false;
@@ -929,8 +970,7 @@ async function startSound() {
                 return stopSound("Wi-Fi connected, but the secure channel didn’t finish. Retry on both devices.");
             if (!address)
                 addressHelp.open = true;
-            stopSound(address ? "No Wi-Fi connection. Check the address and make sure this network allows devices to talk to each other." :
-                "Wi-Fi didn’t connect. Allow local network access, or try the other device’s Wi-Fi address.");
+            stopSound(monitor?.failure() ?? "The connection closed. Start pairing again.");
         };
         pc.addEventListener("iceconnectionstatechange", updateNetwork, { signal: attempt.signal });
         pc.addEventListener("connectionstatechange", () => {
@@ -938,7 +978,7 @@ async function startSound() {
             if (checking && !verifying && pc.connectionState === "failed")
                 failed();
         }, { signal: attempt.signal });
-        attempt.signal.addEventListener("abort", () => clearTimeout(watchdog));
+        attempt.signal.addEventListener("abort", () => { clearTimeout(watchdog); monitor?.stop(); });
         peer.on("error", error => {
             if (attempt.signal.aborted)
                 return;
@@ -953,6 +993,7 @@ async function startSound() {
             if (attempt.signal.aborted || verifying)
                 return;
             verifying = true;
+            monitor?.stop();
             clearTimeout(watchdog);
             clearInterval(progressTimer);
             soundDialog.close();
@@ -969,6 +1010,9 @@ async function startSound() {
         const names = remote.filter(r => r.candidate.includes(".local ")).length;
         addresses = (remote.length - names) + " IP · " + names + " mDNS" + (address ? " · manual IP" : "");
         checking = true;
+        const checks = document.getElementById("pairChecks");
+        checks.textContent = "Build " + buildId;
+        monitor = monitorPath(pc, summary => { checks.textContent = "Build " + buildId + " · " + summary; });
         pairReport.hidden = false;
         showSoundStatus(3, "Checking Wi-Fi access… Allow local network access if asked.");
         updateNetwork();

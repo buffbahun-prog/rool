@@ -340,63 +340,54 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
     this.emit("recovery", {status: ""});
   }
 
-  async addRemoteCandidate(candidates: string | string[]) {
-    const list = Array.isArray(candidates)
-        ? candidates
-        : [candidates];
+  private rejectedRoutes = 0;
 
-    console.log("candidates", list);
+  get pairingConnection() { return this.pc; }
+  get rejectedCandidates() { return this.rejectedRoutes; }
 
-    for (const c of list) {
-        const candidateObj = JSON.parse(c);
-    
-        const exists = this.pendingCandidates.some(
-            x => x.candidate === candidateObj.candidate
-        );
-    
-        if (exists) continue;
-    
-        if (this.pc.remoteDescription) {
-            await this.pc.addIceCandidate(candidateObj);
-        } else {
-            this.pendingCandidates.push(candidateObj);
-        }
+  private async applyCandidate(candidate: RTCIceCandidateInit) {
+    try {
+      await this.pc.addIceCandidate(candidate);
+    } catch {
+      // An invalid or stale candidate must not suppress the answer or other routes.
+      this.rejectedRoutes++;
     }
+  }
+
+  async addRemoteCandidate(candidates: string | string[]) {
+    const list = Array.isArray(candidates) ? candidates : [candidates];
+    const additions: Promise<void>[] = [];
+    for (const item of list) {
+      let route: RTCIceCandidateInit;
+      try { route = JSON.parse(item); }
+      catch { this.rejectedRoutes++; continue; }
+      if (!route || typeof route.candidate !== "string") {
+        this.rejectedRoutes++;
+        continue;
+      }
+      if (this.pc.remoteDescription) additions.push(this.applyCandidate(route));
+      else if (!this.pendingCandidates.some(c => c.candidate === route.candidate))
+        this.pendingCandidates.push(route);
+    }
+    await Promise.all(additions);
+  }
+
+  private async flushCandidates() {
+    await Promise.all(this.pendingCandidates.splice(0).map(c => this.applyCandidate(c)));
   }
 
   async setOffer(offerJson: string) {
-    console.log("offer set", offerJson)
-    await this.pc.setRemoteDescription(
-        JSON.parse(offerJson)
-    );
-
-    for (const candidate of this.pendingCandidates) {
-        await this.pc.addIceCandidate(candidate);
-    }
-
-    this.pendingCandidates = [];
-
-    await this.createAnswer();
-  }
-
-  private async createAnswer() {
+    await this.pc.setRemoteDescription(JSON.parse(offerJson));
+    // Return the answer promptly even if a remote mDNS lookup is slow.
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);
-    console.log("create answer");
     this.emit("answer", { value: JSON.stringify(this.pc.localDescription) });
+    await this.flushCandidates();
   }
 
   async setAnswer(answerJson: string) {
-    console.log(answerJson, "set answer");
-    await this.pc.setRemoteDescription(
-        JSON.parse(answerJson)
-    );
-
-    for (const candidate of this.pendingCandidates) {
-        await this.pc.addIceCandidate(candidate);
-    }
-
-    this.pendingCandidates = [];
+    await this.pc.setRemoteDescription(JSON.parse(answerJson));
+    await this.flushCandidates();
   }
 
   onTransferPause() {

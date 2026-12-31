@@ -323,6 +323,10 @@
         <button class="soundChoice" id="soundReceive">Pair by sound <span>Same Wi-Fi · No internet needed</span></button>
         <p id="infoBarR" role="status"><span id="infoBarTextR"></span></p>
       </div>
+      <details id="roomReport" hidden>
+        <summary>Connection details</summary>
+        <p id="roomStats"></p>
+      </details>
     </section>
 
     <section id="localCardFileTransfer" class="hidden">
@@ -351,6 +355,7 @@
   <div id="errorPop" role="status"></div>
   <dialog id="soundDialog" aria-labelledby="pairTitle">
     <h2 id="pairTitle">Pair by sound</h2>
+    <p id="appUpdate" role="status" hidden></p>
     <div id="soundSetup">
       <p>Connect both devices to the same Wi-Fi. Keep them about 20 cm apart with speakers on and headphones disconnected.</p>
       <p id="soundInstructions"></p>
@@ -371,6 +376,7 @@
     <p id="soundStatus" role="status"></p>
     <details id="pairReport" hidden>
       <summary>Connection details</summary>
+      <p id="pairChecks" class="soundNote"></p>
       <p id="pairStats" class="soundNote"></p>
     </details>
     <button class="primary" id="soundStart">Start pairing</button>

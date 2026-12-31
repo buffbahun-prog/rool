@@ -25,7 +25,6 @@ export class RecieverWS extends TypedEmitter<WSEvents> {
 
       this.roomConnectWS.onmessage = (msg: MessageEvent<string>) => {
         const serverMsgStr = msg.data
-        console.log(msg, msg.data, "msg data");
         if (!serverMsgStr) {
             this.emit("error", new Error("Response from server is empty"));
             return;

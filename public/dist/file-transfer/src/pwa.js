@@ -1,5 +1,6 @@
 import { destination } from "./invitation.js";
 const page = destination(new URLSearchParams(location.search));
+export const buildId = "52809f";
 const ready = document.getElementById("ready");
 const install = document.getElementById("install");
 const notice = document.getElementById("offline");
@@ -30,15 +31,30 @@ window.addEventListener("beforeinstallprompt", event => {
 window.addEventListener("appinstalled", () => { install.hidden = true; });
 if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("/sw.js").then(registration => {
-        const worker = registration.installing;
-        worker?.addEventListener("statechange", () => {
-            if (worker.state === "redundant" && !registration.active) {
-                ready.textContent = "Offline setup failed. Reload when online.";
-            }
-        });
-        return navigator.serviceWorker.ready;
-    }).then(() => {
-        ready.textContent = "App available offline";
+        const update = document.getElementById("appUpdate");
+        const message = "Update ready. After transfers finish, close every Rool tab and app window, then reopen Rool.";
+        function refresh() {
+            const waiting = Boolean(registration.waiting && navigator.serviceWorker.controller);
+            update.hidden = !waiting;
+            update.textContent = waiting ? message : "";
+            if (waiting)
+                ready.textContent = message;
+            else if (registration.active)
+                ready.textContent = "App available offline · " + buildId;
+        }
+        function installing() {
+            const worker = registration.installing;
+            worker?.addEventListener("statechange", () => {
+                if (worker.state === "redundant" && !registration.active)
+                    ready.textContent = "Offline setup failed. Reload when online.";
+                else
+                    refresh();
+            });
+        }
+        registration.addEventListener("updatefound", installing);
+        installing();
+        refresh();
+        return navigator.serviceWorker.ready.then(refresh);
     }).catch(() => {
         ready.textContent = "Offline setup unavailable in this browser";
     });

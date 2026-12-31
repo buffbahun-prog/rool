@@ -22,6 +22,12 @@ After setup you can reopen the app, choose files and enter a room code offline. 
 
 New links use `/?roomCode=ABCDE`. Cloudflare redirects old `/file-transfer/` links to the root and retains the query. Updates activate after all tabs running the previous version close.
 
+## Troubleshoot file pairing
+
+Compare the six-character builds beside **App available offline**. If an update is waiting, finish active transfers, close all Rool tabs and installed windows, then reopen online. When pairing stalls, expand **Connection details** on both devices. A route accepted by the browser may still be unreachable. Compare checks sent, replies and incoming checks. Counts are peak observations and may miss brief attempts. Reports omit addresses, room codes and file names.
+
+If checks go unanswered, allow local network access if prompted. Try a regular code again with the laptop on the phone’s hotspot to isolate the original Wi-Fi network. For sound pairing you can also try the manual Wi-Fi address option.
+
 ## Pair files by sound (experimental)
 
 After both devices have cached this version, join the same private Wi-Fi. The router can be disconnected from the internet. Keep both screens awake, disconnect headphones and place the devices about 20 cm apart at moderate speaker volume.
