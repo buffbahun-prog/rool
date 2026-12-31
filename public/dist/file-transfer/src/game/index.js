@@ -1,5 +1,6 @@
 import { colors } from "./court.js";
 import { roll, tilt } from "./engine.js";
+import { controllerFeedback } from "./feedback.js";
 import { host } from "./host.js";
 import { PadLink } from "./link.js";
 document.title = "Games · Rool";
@@ -27,6 +28,7 @@ function show(id) {
     document.body.classList.add("playing");
     el("gameMenu").hidden = true;
     el("gameExit").hidden = false;
+    el("gameMusic").hidden = id !== "court";
     el(id).hidden = false;
 }
 function start(count) {
@@ -36,10 +38,16 @@ function start(count) {
 el("solo").onclick = () => start(1);
 el("versus").onclick = () => start(2);
 function controller(link) {
+    const feedback = controllerFeedback();
+    el("touchOn").hidden = false;
+    el("tiltOn").textContent = "Enable tilt";
+    el("motionHelp").textContent = "Hold your phone flat, screen up, then enable tilt.";
     const range = el("touchAxis");
     const help = el("motionHelp");
     const enable = el("tiltOn");
     const indicator = el("gauge").firstElementChild;
+    range.hidden = true;
+    range.value = "0";
     let kind = "idle";
     let neutral;
     let orientation = 0, value = 0, seq = 0, last = 0, lastSent = NaN, attempt = 0;
@@ -90,10 +98,12 @@ function controller(link) {
         value = Number(range.value) / 100;
     };
     el("touchOn").onclick = () => {
+        feedback.unlock();
         touch();
         range.focus();
     };
     enable.onclick = async () => {
+        feedback.unlock();
         stopMotion();
         const current = attempt;
         neutral = undefined;
@@ -125,11 +135,12 @@ function controller(link) {
     const timer = setInterval(() => transmit(), 1000 / 30);
     const visibility = () => transmit(true);
     document.addEventListener("visibilitychange", visibility);
-    return () => {
-        stopMotion();
-        clearInterval(timer);
-        document.removeEventListener("visibilitychange", visibility);
-    };
+    return { receive: feedback.receive, close() {
+            feedback.close();
+            stopMotion();
+            clearInterval(timer);
+            document.removeEventListener("visibilitychange", visibility);
+        } };
 }
 el("padForm").onsubmit = e => {
     e.preventDefault();
@@ -138,9 +149,9 @@ el("padForm").onsubmit = e => {
     pairing = true;
     connectivity();
     el("joinStatus").textContent = "Connecting to the court…";
-    let cleanup;
+    let pad;
     function failed() {
-        cleanup?.();
+        pad?.close();
         pairing = false;
         document.body.classList.remove("playing");
         el("gameMenu").hidden = false;
@@ -150,7 +161,7 @@ el("padForm").onsubmit = e => {
     }
     const link = new PadLink(() => {
         show("pad");
-        cleanup = controller(link);
+        pad = controller(link);
     }, raw => {
         let data;
         try {
@@ -164,8 +175,9 @@ el("padForm").onsubmit = e => {
         el("playerName").textContent = data[0] === 0 ? "P1 · Bottom" : "P2 · Top";
         el("pad").style.setProperty("--player", colors[data[0]]);
         el("padState").textContent = data[1];
+        pad?.receive(data[2], data[3]);
     }, failed);
-    window.addEventListener("pagehide", () => { cleanup?.(); link.close(); }, { once: true });
+    window.addEventListener("pagehide", () => { pad?.close(); link.close(); }, { once: true });
     void link.join(code.value.toUpperCase()).catch(() => { link.close(); failed(); });
 };
 window.addEventListener("pageshow", e => { if (e.persisted)

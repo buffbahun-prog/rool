@@ -84,6 +84,8 @@ Only normal file transfers use this scheduler. The original speed test retains i
 
 Open **Games** on the laptop or visit `/?games`. Existing `/?rally` links still work. Choose **Solo** for one phone or **Versus** for two. Each paddle has its own five-character code. Open Games on each phone and enter the matching code, or use **Copy link** on the laptop and open that invitation on the phone. Keep the codes private. A controller code grants control of one paddle only.
 
+The host plays an original electronic loop during countdown and play. Use **Music on** to mute it. Each phone plays a short ping and vibrates when its own paddle returns the ball. Only the player who misses gets the falling tone and double buzz. Sound and vibration are independent controller settings. Vibration requires browser and device support.
+
 Hold the phone nearly flat with the screen facing up. Tap **Enable tilt** and allow orientation access if prompted. Tilt left or right to move across the court. Use **Recenter** to reset neutral, or use the slider if motion is unavailable. Serve from the laptop once everyone is ready.
 
 - **Solo** controls the bottom paddle. The far wall always returns the ball. Try to beat your best rally before missing a return.

@@ -1,5 +1,6 @@
 import { Rally, step, tilt } from "./engine";
 import { colors, renderer } from "./court";
+import { PadCues, soundtrack } from "./feedback";
 import { PadLink } from "./link";
 
 const el = (id: string) => document.getElementById(id)!;
@@ -8,6 +9,8 @@ const buttons = (id: string) => el(id) as HTMLButtonElement;
 
 export function host(count: 1 | 2) {
     const game = new Rally(count);
+    const music = soundtrack(buttons("gameMusic"));
+    const cues = [new PadCues(), new PadCues()];
     const draw = renderer(el("field") as HTMLCanvasElement, game);
     const axes = [0,0];
     const seen = [0,0];
@@ -34,6 +37,7 @@ export function host(count: 1 | 2) {
     }
     function sync() {
         if ((state === "playing" || state === "countdown") && (!allReady() || document.hidden)) state = "paused";
+        music(state === "playing" || state === "countdown");
         const waiting = !allReady();
         el("gameOverlay").hidden = state === "playing";
         const headline = notice();
@@ -50,11 +54,12 @@ export function host(count: 1 | 2) {
         el("best").textContent = "Best " + best;
         links.forEach((link,i) => {
             if (seen[i]) labels[i].textContent = ready(i) ? "Ready" : "Reconnect phone";
-            link.send(JSON.stringify([i, ready(i) ? notice() : "Choose a control"]));
+            link.send(cues[i].packet(i, ready(i) ? notice() : "Choose a control", performance.now()));
         });
     }
 
     function pair(i: number) {
+        cues[i].clear();
         links[i]?.close();
         seen[i] = axes[i] = 0;
         const slot = slots[i];
@@ -122,6 +127,7 @@ export function host(count: 1 | 2) {
     start.onclick = () => {
         if (!allReady()) return;
         if (state !== "paused") game.serve(Math.random() - .5, ++round % 2 === 0);
+        cues.forEach(cue => cue.clear());
         deadline = performance.now() + 3000;
         state = "countdown";
         sync();
@@ -141,7 +147,18 @@ export function host(count: 1 | 2) {
         last = now;
         const prev = game.hits;
         while (remaining >= step) {
-            game.tick(axes, state === "playing");
+            const event = game.tick(axes, state === "playing");
+            if (event) {
+                const {player, cue} = event;
+                cues[player].record(cue, now);
+                // sync() sends immediately. A second packet covers a dropped hit.
+                const link = links[player];
+                setTimeout(() => {
+                    if (running && links[player] === link && ready(player)) {
+                        link.send(cues[player].packet(player, notice(), performance.now()));
+                    }
+                }, 55);
+            }
             remaining -= step;
         }
         if (state === "playing" && game.missed !== null) {
@@ -154,6 +171,7 @@ export function host(count: 1 | 2) {
     requestAnimationFrame(frame);
     window.addEventListener("pagehide", () => {
         running = false;
+        music(false);
         clearInterval(timer);
         links.forEach(link => link.close());
     });
