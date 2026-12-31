@@ -82,12 +82,15 @@ export class Orbit {
     target: Vec | null = null;
     next: Vec | null = null;
 
+    private lastSave: Array<{ center: Vec, contact: Vec }> = [];
+
     constructor(readonly players: 1 | 2, private readonly random = Math.random) {}
 
     serve(seed: number, towardsTop = false) {
         this.defending = towardsTop && this.players === 2 ? 1 : 0;
         this.hits = this.contacts = 0;
         this.missed = null;
+        this.lastSave = [];
         // Starting off-center avoids an endless diameter under mirror reflection.
         const a = seed * 2 * Math.PI;
         const n = plate(this.defending, .35*Math.cos(a), .35*Math.sin(a));
@@ -98,24 +101,70 @@ export class Orbit {
         this.predict();
     }
 
-    private owner(n: Vec) {
+    private owner(n: Vec, defender = this.defending) {
         // A seam contact belongs to the current defender.
-        return Math.abs(n[1]) < 1e-10 ? this.defending : n[1] < 0 ? 0 : 1;
+        return Math.abs(n[1]) < 1e-10 ? defender : n[1] < 0 ? 0 : 1;
     }
 
-    private predict() {
-        let p = this.position, v = this.velocity;
-        this.target = null;
-        for (let i = 0; i < 8; i++) {
-            const n = unit(add(p, v, impactTime(p,v)));
-            if (!i) this.next = n;
-            if (this.owner(n) === this.defending) {
-                if (this.defending < this.players) this.target = n;
-                return;
+    // Trace through automatic wall contacts, including the far side in solo.
+    // Use the same path for selecting a shot and drawing its guide.
+    private forecast(p: Vec, v: Vec) {
+        let defender = this.defending;
+        const next = unit(add(p,v,impactTime(p,v)));
+        let n = next;
+        for (let i = 0; i < 16; i++) {
+            const owner = this.owner(n, defender);
+            if (owner === defender) {
+                if (defender < this.players) return {next, target: n};
+                defender = 0;
             }
             p = scale(n, limit);
             v = reflect(v,n);
+            n = unit(add(p,v,impactTime(p,v)));
         }
+        return {next, target: null};
+    }
+
+    private predict() {
+        const {next, target} = this.forecast(this.position, this.velocity);
+        this.next = next;
+        this.target = this.defending < this.players ? target : null;
+    }
+
+    private variedReturn(n: Vec, natural: Vec) {
+        const previous = this.lastSave[this.defending % this.players];
+        if (!previous) return natural;
+        // A small angle change can still land under the same 22.5° paddle.
+        // Keep the natural shot when it already demands meaningful movement.
+        const spacing = Math.cos(32 * Math.PI / 180);
+        const proximity = (v: Vec) => {
+            const {target} = this.forecast(this.position,v);
+            return target ? Math.max(dot(previous.center,target), dot(previous.contact,target)) : Infinity;
+        };
+        let best = natural, closest = proximity(natural);
+        if (closest <= spacing) return natural;
+
+        // Search outward from the player's intended angle, varying the first
+        // bearing so identical saves don't always break in the same direction.
+        const u = unit(cross(natural, Math.abs(natural[1]) < .9 ? [0,1,0] : [1,0,0]));
+        const v = cross(natural,u);
+        const phase = this.random() * 2 * Math.PI;
+        for (const degrees of [10,20,35,55,80]) {
+            const r = degrees * Math.PI / 180;
+            for (let i = 0; i < 8; i++) {
+                const a = phase + i * Math.PI / 4;
+                const side = add(scale(u,Math.cos(a)),v,Math.sin(a));
+                const shot = add(scale(natural,Math.cos(r)),side,Math.sin(r));
+                if (dot(shot,n) > -.23) continue;
+                const score = proximity(shot);
+                if (score <= spacing) return shot;
+                if (score < closest) {
+                    best = shot;
+                    closest = score;
+                }
+            }
+        }
+        return best;
     }
 
     tick(axes: number[], moving: boolean) {
@@ -140,7 +189,9 @@ export class Orbit {
         this.velocity = reflect(this.velocity,n);
         if (manual) {
             this.hits++;
-            const direction = paddleReturn(this.velocity, n, this.paddles[player], this.random);
+            this.lastSave[player] = {center: this.paddles[player], contact: n};
+            const natural = paddleReturn(this.velocity, n, this.paddles[player], this.random);
+            const direction = this.variedReturn(n, natural);
             this.velocity = scale(direction, clamp(1 + this.hits*.05, 1, 2.35));
         }
         this.position = add(this.position, this.velocity, step-t);
