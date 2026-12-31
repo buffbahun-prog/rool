@@ -28,6 +28,12 @@ Compare the six-character builds beside **App available offline**. If an update 
 
 If checks go unanswered, allow local network access if prompted. Try the same transfer on a phone hotspot to isolate the original Wi-Fi network.
 
+## Test a file code without STUN
+
+Update both devices, stay online and use the same Wi-Fi. On the sender select a small file, then choose **Connection test → Test without STUN**. On the receiver use **Receive files** and enter the code as usual. The room still uses Durable Objects and trickled ICE. The offer requests an empty ICE server list and the answer acknowledges it. No settings persist after leaving the room.
+
+Matching safety codes show that this setup can connect without a STUN server. You can cancel there. If it fails, compare **Connection details** on both devices with a normal room on the same network. A failed attempt alone cannot establish where packets were lost.
+
 ## Pair files by sound (experimental)
 
 After both devices have cached this version, join the same private Wi-Fi. The router can be disconnected from the internet. Keep both screens awake, disconnect headphones and place the devices about 20 cm apart at moderate speaker volume.
