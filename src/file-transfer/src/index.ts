@@ -1042,10 +1042,16 @@ async function startSound() {
       if (reached) return stopSound("Wi-Fi connected, but the secure channel didn’t finish. Retry on both devices.");
       stopSound(monitor?.failure() ?? "The connection closed. Start pairing again.");
     };
+    // The receiver starts ICE before it plays the answer. Chrome can report
+    // failure while the sender is still listening, then recover once the
+    // sender applies the answer. Give it the full post-playback watchdog.
+    const checkFailure = () => {
+      if (checking && !verifying && pc.connectionState === "failed" && (sender || reached)) failed();
+    };
     pc.addEventListener("iceconnectionstatechange", updateNetwork, {signal:attempt.signal});
     pc.addEventListener("connectionstatechange", () => {
       updateNetwork();
-      if (checking && !verifying && pc.connectionState === "failed") failed();
+      checkFailure();
     }, {signal:attempt.signal});
     attempt.signal.addEventListener("abort", () => { clearTimeout(watchdog); monitor?.stop(); });
     peer.on("error", error => {
@@ -1075,7 +1081,7 @@ async function startSound() {
     showSoundStatus(3,"Checking Wi-Fi access… Allow local network access if asked.");
     updateNetwork();
     watchdog = window.setTimeout(failed,30000);
-    if (pc.connectionState === "failed") failed();
+    checkFailure();
   } catch (error) {
     if (attempt.signal.aborted || viewPage === ViewPage.FilesTransfer) return;
     const reason = error instanceof DOMException ?
