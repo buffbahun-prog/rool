@@ -57,6 +57,7 @@ export class PeerTransfer extends TypedEmitter {
         this.loadingMetadata = false;
         this.pendingAcks = new Map();
         this.fileHandlesForDownload = new Map();
+        this.rejectedRoutes = 0;
         this.transferState = TransferState.Start;
         this.peerType = peerType;
         this.pc = localPeer ?? createPeerConnection();
@@ -311,46 +312,54 @@ export class PeerTransfer extends TypedEmitter {
         this.onPauseEvent();
         this.emit("recovery", { status: "" });
     }
-    async addRemoteCandidate(candidates) {
-        const list = Array.isArray(candidates)
-            ? candidates
-            : [candidates];
-        console.log("candidates", list);
-        for (const c of list) {
-            const candidateObj = JSON.parse(c);
-            const exists = this.pendingCandidates.some(x => x.candidate === candidateObj.candidate);
-            if (exists)
-                continue;
-            if (this.pc.remoteDescription) {
-                await this.pc.addIceCandidate(candidateObj);
-            }
-            else {
-                this.pendingCandidates.push(candidateObj);
-            }
+    get pairingConnection() { return this.pc; }
+    get rejectedCandidates() { return this.rejectedRoutes; }
+    async applyCandidate(candidate) {
+        try {
+            await this.pc.addIceCandidate(candidate);
         }
+        catch {
+            // An invalid or stale candidate must not suppress the answer or other routes.
+            this.rejectedRoutes++;
+        }
+    }
+    async addRemoteCandidate(candidates) {
+        const list = Array.isArray(candidates) ? candidates : [candidates];
+        const additions = [];
+        for (const item of list) {
+            let route;
+            try {
+                route = JSON.parse(item);
+            }
+            catch {
+                this.rejectedRoutes++;
+                continue;
+            }
+            if (!route || typeof route.candidate !== "string") {
+                this.rejectedRoutes++;
+                continue;
+            }
+            if (this.pc.remoteDescription)
+                additions.push(this.applyCandidate(route));
+            else if (!this.pendingCandidates.some(c => c.candidate === route.candidate))
+                this.pendingCandidates.push(route);
+        }
+        await Promise.all(additions);
+    }
+    async flushCandidates() {
+        await Promise.all(this.pendingCandidates.splice(0).map(c => this.applyCandidate(c)));
     }
     async setOffer(offerJson) {
-        console.log("offer set", offerJson);
         await this.pc.setRemoteDescription(JSON.parse(offerJson));
-        for (const candidate of this.pendingCandidates) {
-            await this.pc.addIceCandidate(candidate);
-        }
-        this.pendingCandidates = [];
-        await this.createAnswer();
-    }
-    async createAnswer() {
+        // Return the answer promptly even if a remote mDNS lookup is slow.
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
-        console.log("create answer");
         this.emit("answer", { value: JSON.stringify(this.pc.localDescription) });
+        await this.flushCandidates();
     }
     async setAnswer(answerJson) {
-        console.log(answerJson, "set answer");
         await this.pc.setRemoteDescription(JSON.parse(answerJson));
-        for (const candidate of this.pendingCandidates) {
-            await this.pc.addIceCandidate(candidate);
-        }
-        this.pendingCandidates = [];
+        await this.flushCandidates();
     }
     onTransferPause() {
         this.localTransferPause = !this.localTransferPause;

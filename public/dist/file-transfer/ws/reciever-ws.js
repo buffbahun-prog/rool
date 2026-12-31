@@ -18,7 +18,6 @@ export class RecieverWS extends TypedEmitter {
             this.emit("roomJoin", { code: roomCode });
             this.roomConnectWS.onmessage = (msg) => {
                 const serverMsgStr = msg.data;
-                console.log(msg, msg.data, "msg data");
                 if (!serverMsgStr) {
                     this.emit("error", new Error("Response from server is empty"));
                     return;
