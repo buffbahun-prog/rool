@@ -34,14 +34,31 @@ export function covers(center, contact) {
 export function reflect(velocity, normal) {
     return add(velocity, normal, -2 * dot(velocity, normal));
 }
+// A flush cap shares the sphere's normal. Add a tangent impulse away from
+// the paddle center so players can steer by catching the ball off-center.
+function paddleReturn(bounce, n, center, random) {
+    const offset = add(scale(n, dot(center, n)), center, -1);
+    let direction = add(unit(bounce), offset, .18 / Math.sin(cap));
+    // Sample once at contact, never during flight or target prediction.
+    const u = unit(cross(n, Math.abs(n[1]) < .9 ? [0, 1, 0] : [1, 0, 0]));
+    const phase = random() * 2 * Math.PI;
+    const spread = .035 * Math.sqrt(random());
+    direction = add(direction, u, spread * Math.cos(phase));
+    direction = add(direction, cross(n, u), spread * Math.sin(phase));
+    // Keep grazing shots far enough inward for the eight-contact forecast.
+    const inward = -dot(direction, n);
+    const tangent = add(direction, n, inward);
+    return unit(add(tangent, n, -Math.max(inward, .23 * Math.hypot(...tangent))));
+}
 // Positive ray/sphere root for a ball center inside the arena.
 function impactTime(p, v) {
     const b = dot(p, v), a = dot(v, v);
     return (Math.sqrt(Math.max(0, b * b + a * (limit * limit - dot(p, p)))) - b) / a;
 }
 export class Orbit {
-    constructor(players) {
+    constructor(players, random = Math.random) {
         this.players = players;
+        this.random = random;
         this.position = [0, 0, 0];
         this.velocity = [0, 0, 0];
         this.paddles = [plate(0, 0, 0), plate(1, 0, 0)];
@@ -107,11 +124,12 @@ export class Orbit {
         }
         if (due)
             this.defending = 1 - player;
-        if (manual)
-            this.hits++;
         this.velocity = reflect(this.velocity, n);
-        if (manual)
-            this.velocity = scale(unit(this.velocity), clamp(1 + this.hits * .05, 1, 2.35));
+        if (manual) {
+            this.hits++;
+            const direction = paddleReturn(this.velocity, n, this.paddles[player], this.random);
+            this.velocity = scale(direction, clamp(1 + this.hits * .05, 1, 2.35));
+        }
         this.position = add(this.position, this.velocity, step - t);
         this.predict();
         if (manual)
