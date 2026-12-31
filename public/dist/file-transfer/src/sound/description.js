@@ -186,24 +186,3 @@ export function reader(type, session, progress) {
         return { description: { type, sdp }, session: id, audible: Boolean(flags & 2) };
     };
 }
-// Read-only diagnostics for the exact descriptions exchanged over audio.
-// Only fixed labels and counts leave this function.
-export function routeCounts(sdp) {
-    const counts = { IPv4: 0, IPv6: 0, mDNS: 0, TCP: 0 };
-    for (const line of sdp.split(/\r?\n/)) {
-        if (!line.startsWith("a=candidate:"))
-            continue;
-        const [, , protocol, , address] = line.split(/\s+/);
-        if (!address)
-            continue;
-        if (protocol.toLowerCase() === "tcp")
-            counts.TCP++;
-        else if (address.toLowerCase().endsWith(".local"))
-            counts.mDNS++;
-        else if (address.includes(":"))
-            counts.IPv6++;
-        else
-            counts.IPv4++;
-    }
-    return Object.entries(counts).filter(([, n]) => n).map(([key, n]) => n + " " + key).join(", ") || "none";
-}

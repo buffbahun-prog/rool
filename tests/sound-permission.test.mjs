@@ -35,8 +35,8 @@ test("only create the local peer after microphone capture succeeds", async t => 
         const controller=new AbortController();
         const track={stop:()=>events.push("released")};
         const stream={getTracks:()=>[track],getAudioTracks:()=>[track]};
-        const promise=pairBySound(()=>({initWRTC(){throw Error("test stop");}}),
-            false,false,()=>{},controller.signal,()=>{});
+        const promise=pairBySound(()=>({prepareLocalChannel(){throw Error("test stop");}}),
+            false,false,()=>{},controller.signal);
         await Promise.resolve();
         assert.deepEqual(events,[]);
         if(action==="deny"){

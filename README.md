@@ -38,7 +38,7 @@ After both devices have cached this version, join the same private Wi-Fi. The ro
 
 If either device times out, restart on the receiver first. Try **Use audible tones** on the sender at low volume. The receiver replies in the same band. High-frequency tones can also be audible. Nearby microphones can capture setup information including local addresses. Avoid pairing in public. Microphones stop after signaling, on cancellation or timeout, or when the pairing screen is hidden.
 
-Update both devices before pairing. Version 5 uses non-trickle ICE. Each browser waits for ICE gathering to complete and sends its full data-only local description in one logical message. The offer and answer retain their embedded host candidates. Sound pairing uses no room server, STUN server or TURN relay, even when online. Additional data channels stay local. Regular room-code transfers are unchanged.
+Update both devices before pairing. Version 5 uses non-trickle ICE. Each browser waits for ICE gathering to complete and sends its full data-only local description in one logical message. The offer and answer retain their embedded host candidates. Sound pairing uses no room server, STUN server or TURN relay, even when online. All files use the original data channel, regardless of size. Regular room-code transfers are unchanged.
 
 Both directions use the fastest tone preset. Each description is compressed losslessly into up to 16 numbered sound frames with checksums and error correction. Incomplete or oversized descriptions fail instead of sending partial information. Both devices need a direct network route. If checks go unanswered on both ends, try a phone hotspot. If the link drops, restart pairing.
 
