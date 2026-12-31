@@ -47,7 +47,7 @@
     </section>
 
     <section id="rally" class="hidden">
-      <div class="rallyNav"><a id="gameExit" href="/?games" hidden>← Exit to games</a></div>
+      <div class="rallyNav"><a id="gameExit" href="/?games" hidden>← Exit to games</a><button hidden id="gameMusic" aria-pressed="true">Music on</button></div>
       <div id="gameMenu">
         <h1>Games<span>.</span></h1>
         <article class="gameCard">
@@ -100,6 +100,10 @@
         <button id="tiltOn" class="primary">Enable tilt</button>
         <button id="touchOn">Use touch instead</button>
         <input id="touchAxis" type="range" aria-label="Steer paddle" min="-100" max="100" value="0" hidden>
+        <div class="padFeedback">
+          <label><input type="checkbox" id="padSound" checked> Sound</label>
+          <label><input type="checkbox" id="padVibration" checked> Vibration</label>
+        </div>
       </div>
     </section>
 

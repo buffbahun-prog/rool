@@ -74,3 +74,55 @@ test("long solo rallies accelerate up to the speed cap without ending at the top
     assert.equal(game.missed,null);
     assert.ok(game.hits>30);
 });
+
+import { PadCues, cueReceiver } from "../public/dist/file-transfer/src/game/feedback.js";
+
+test("both paddles emit one cue on contact or loss, never on solo wall bounces", () => {
+    for (const player of [0, 1]) {
+        for (const hit of [true, false]) {
+            const game = new Rally(2);
+            game.x = hit ? width / 2 : 40;
+            game.y = player ? inset : height - inset;
+            game.vy = player ? -400 : 400;
+            assert.deepEqual(game.tick([0,0], true), {player, cue: hit ? "hit" : "loss"});
+            assert.equal(game.tick([0,0], true), undefined);
+        }
+    }
+    const solo = new Rally(1);
+    solo.y = radius;
+    solo.vy = -400;
+    assert.equal(solo.tick([0], true), undefined);
+    assert.ok(solo.vy > 0);
+    solo.y = height - inset;
+    solo.x = 40;
+    assert.deepEqual(solo.tick([0], true), {player: 0, cue: "loss"});
+});
+
+test("feedback stays local to each player and ignores duplicate, stale and expired cues", () => {
+    const pads = [new PadCues(), new PadCues()];
+    const effects = [[], []];
+    const receivers = effects.map(log => cueReceiver(cue => log.push(cue)));
+    function sync(now) {
+        pads.forEach((pad,i) => {
+            const [, , id, cue] = JSON.parse(pad.packet(i, "status", now));
+            receivers[i](id, cue);
+        });
+    }
+    pads[0].record("hit", 0);
+    sync(55);
+    sync(60);
+    pads[1].record("loss", 100);
+    sync(100);
+    sync(500);
+    assert.deepEqual(effects, [["hit"], ["loss"]]);
+    pads[0].record("hit", 600);
+    sync(850);
+    receivers[0](2, "hit");
+    receivers[0](1, "loss");
+    pads[1].clear();
+    sync(900);
+    assert.deepEqual(effects, [["hit"], ["loss"]]);
+    pads[1].record("hit", 1000);
+    sync(1000);
+    assert.deepEqual(effects[1], ["loss", "hit"]);
+});

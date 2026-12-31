@@ -70,7 +70,10 @@ export class Rally {
         const depth = (this.y - line) * side;
         const contact = radius - Math.sqrt(Math.max(0, radius ** 2 - excess ** 2));
         if (excess > radius || depth < contact) {
-            if (depth >= radius) this.missed = i;
+            if (depth >= radius) {
+                this.missed = i;
+                return {player: i, cue: "loss" as const};
+            }
             return;
         }
         const offset = clamp(dx / half, -1, 1);
@@ -80,5 +83,6 @@ export class Rally {
         const angle = clamp(offset * 0.98 + this.velocity[i] * 0.00022 + this.vx / speed * 0.18, -1.1, 1.1);
         this.vx = speed * Math.sin(angle);
         this.vy = -side * speed * Math.cos(angle);
+        return {player: i, cue: "hit" as const};
     }
 }
