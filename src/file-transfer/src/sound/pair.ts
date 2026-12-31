@@ -113,6 +113,7 @@ export async function pairBySound(pc: RTCPeerConnection, sender: boolean, audibl
             await play(session,audible);
             const answer = await listen("answer",session);
             await Promise.race([failure,pc.setRemoteDescription(answer.description)]);
+            return answer.candidates;
         } else {
             const offer = await listen("offer");
             status(2,"Preparing the reply…");
@@ -122,9 +123,11 @@ export async function pairBySound(pc: RTCPeerConnection, sender: boolean, audibl
             await Promise.race([failure,pc.setLocalDescription(reply)]);
             // Leave time for the sender's speaker to drain before replying.
             await Promise.race([failure,new Promise(resolve=>setTimeout(resolve,650))]);
+            // Do not begin remote ICE checks until both devices have finished
+            // signaling. Otherwise the reply consumes the receiver's ICE budget.
             await play(offer.session,offer.audible);
+            return offer.candidates;
         }
-        if (!signal.aborted) status(3,"Connecting over Wi-Fi…");
     } finally {
         stopped = true;
         clearTimeout(timer);

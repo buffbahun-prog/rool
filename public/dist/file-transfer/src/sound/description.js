@@ -8,6 +8,16 @@ const octets = (s) => s.match(/[a-f\d]{2}/gi).map(x => parseInt(x, 16));
 const credential = /^[a-zA-Z0-9+/]+$/;
 const token = /^[\w.-]{1,16}$/;
 const bad = "This browser’s connection format isn’t supported by sound pairing.";
+function ipv4(address) {
+    const parts = address.split(".");
+    if (parts.length !== 4 || parts.some(p => !/^\d{1,3}$/.test(p) || +p > 255 || String(+p) !== p))
+        return [];
+    return parts.map(Number);
+}
+export function privateIPv4(address) {
+    const [a, b] = ipv4(address);
+    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
 function local(address) {
     if (/^[a-z\d][a-z\d-]{0,62}\.local$/i.test(address))
         return true;
@@ -19,11 +29,8 @@ function local(address) {
             return false;
         }
     }
-    const parts = address.split(".");
-    if (parts.length !== 4 || parts.some(p => !/^\d{1,3}$/.test(p) || +p > 255 || String(+p) !== p))
-        return false;
-    const [a, b] = parts.map(Number);
-    return a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) ||
+    const [a, b] = ipv4(address);
+    return privateIPv4(address) ||
         (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
 }
 function candidate(line) {
@@ -32,7 +39,9 @@ function candidate(line) {
         kind !== "host" || !local(address) || !Number.isInteger(+port) || +port < 1 || +port > 65535)
         return [];
     const data = uuid.test(address) ? octets(address.slice(0, -6).replaceAll("-", "")) : Array.from(bytes(address));
-    return [{ priority: Number(priority), data: [+port >> 8, +port & 255, uuid.test(address) ? 0 : data.length, ...data] }];
+    // Do not let a link-local IPv6 or carrier interface crowd out Wi-Fi.
+    const rank = privateIPv4(address) ? 0 : address.endsWith(".local") ? 1 : 2;
+    return [{ rank, priority: Number(priority), data: [+port >> 8, +port & 255, uuid.test(address) ? 0 : data.length, ...data] }];
 }
 export function describe(desc, session, audible, extra = []) {
     const lines = desc.sdp?.split(/\r?\n/) ?? [];
@@ -65,7 +74,7 @@ export function describe(desc, session, audible, extra = []) {
         offset += value.length;
     }
     const candidates = [...lines.filter(l => l.startsWith("a=candidate:")), ...extra]
-        .flatMap(candidate).sort((a, b) => b.priority - a.priority);
+        .flatMap(candidate).sort((a, b) => a.rank - b.rank || b.priority - a.priority);
     const seen = new Set();
     for (const { data } of candidates) {
         if (seen.has(data.join()) || offset + data.length > capacity - 4)
@@ -118,7 +127,10 @@ export function readDescription(frame, expecting, session) {
         if (!udp || !local(address) || offset > end)
             return;
         const i = candidates.length;
-        candidates.push(`a=candidate:${i + 1} 1 udp ${2122260223 - i * 256} ${address} ${udp} typ host`);
+        candidates.push({
+            candidate: `candidate:${i + 1} 1 udp ${2122260223 - i * 256} ${address} ${udp} typ host`,
+            sdpMid: mid, sdpMLineIndex: 0, usernameFragment: ufrag
+        });
     }
     if (!candidates.length)
         return;
@@ -128,7 +140,41 @@ export function readDescription(frame, expecting, session) {
         "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 0.0.0.0",
         "a=ice-ufrag:" + ufrag, "a=ice-pwd:" + password, "a=fingerprint:sha-256 " + fingerprint,
         "a=setup:" + setup, "a=mid:" + mid, "a=sctp-port:" + port, "a=max-message-size:" + view.getUint32(9),
-        ...candidates, "a=end-of-candidates", ""
+        "a=ice-options:trickle", ""
     ].join("\r\n");
-    return { description: { type: expecting, sdp }, session: id, audible: Boolean(flags & 2) };
+    return { description: { type: expecting, sdp }, candidates, session: id, audible: Boolean(flags & 2) };
+}
+// The optional address is entered on this device, never transmitted by sound.
+// Keep all original routes and only use ports advertised by the paired peer.
+export function routesFor(candidates, address = "") {
+    if (!address)
+        return candidates;
+    if (!privateIPv4(address))
+        throw new Error("Enter the other device’s private Wi-Fi IPv4 address.");
+    const routes = [...candidates];
+    const seen = new Set();
+    for (const route of candidates) {
+        const parts = route.candidate.split(" ");
+        if (parts[4] === address)
+            seen.add(parts[5]);
+    }
+    for (const route of candidates) {
+        const parts = route.candidate.split(" ");
+        if (seen.has(parts[5]) || parts[4].includes(":"))
+            continue;
+        seen.add(parts[5]);
+        parts[0] = "candidate:" + (routes.length + 1);
+        parts[4] = address;
+        routes.push({ ...route, candidate: parts.join(" ") });
+    }
+    return routes;
+}
+export async function connectRoutes(pc, routes) {
+    if (!pc.localDescription || !pc.remoteDescription || pc.signalingState !== "stable")
+        throw new Error("The connection details are incomplete. Restart pairing on both devices.");
+    const results = await Promise.allSettled(routes.map(route => pc.addIceCandidate(route)));
+    const accepted = results.filter(result => result.status === "fulfilled").length;
+    if (!accepted)
+        throw new Error("The browser rejected all Wi-Fi addresses. Update Rool on both devices and try again.");
+    return accepted;
 }

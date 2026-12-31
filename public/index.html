@@ -355,6 +355,12 @@
       <p>Connect both devices to the same Wi-Fi. Keep them about 20 cm apart with speakers on and headphones disconnected.</p>
       <p id="soundInstructions"></p>
       <label id="toneChoice" class="labCheck"><input type="checkbox" id="pairAudible"> Use audible tones</label>
+      <details id="addressHelp">
+        <summary>Try a Wi-Fi address</summary>
+        <label for="peerAddress">Other device’s Wi-Fi IPv4 address (optional)</label>
+        <input id="peerAddress" type="text" inputmode="decimal" maxlength="15" placeholder="192.168.1.24" spellcheck="false" autocomplete="off">
+        <p class="soundNote">Find it in the other device’s Wi-Fi settings. Leave blank for automatic pairing. This address stays here.</p>
+      </details>
       <p class="soundNote">Both mics listen briefly. Nearby devices can hear the signals. Compare the codes before sharing.</p>
     </div>
     <div id="soundSteps" hidden>
@@ -363,6 +369,10 @@
       <p>Keep both screens open and the devices close.</p>
     </div>
     <p id="soundStatus" role="status"></p>
+    <details id="pairReport" hidden>
+      <summary>Connection details</summary>
+      <p id="pairStats" class="soundNote"></p>
+    </details>
     <button class="primary" id="soundStart">Start pairing</button>
     <button id="soundCancel">Cancel</button>
   </dialog>

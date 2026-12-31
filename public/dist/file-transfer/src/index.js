@@ -1,3 +1,4 @@
+import { connectRoutes, privateIPv4, routesFor } from "./sound/description.js";
 import { pairBySound } from "./sound/pair.js";
 import "./pwa.js";
 import { formatFileSize, formatTimeLeft, getFileCategory } from "./utils/convert.js";
@@ -806,6 +807,10 @@ function smoothProgressTo(targetAngle, animMap, reset = false) {
     animMap.animId = requestAnimationFrame(renderFrame);
 }
 const soundDialog = document.getElementById("soundDialog");
+const addressHelp = document.getElementById("addressHelp");
+const peerAddress = document.getElementById("peerAddress");
+const pairReport = document.getElementById("pairReport");
+const pairStats = document.getElementById("pairStats");
 const soundStart = document.getElementById("soundStart");
 const soundSetup = document.getElementById("soundSetup");
 const soundSteps = document.getElementById("soundSteps");
@@ -862,6 +867,11 @@ function stopSound(reason = "") {
     document.querySelector("main").inert = false;
     document.body.classList.remove("soundSession");
     soundDialog.close();
+    if (!reason) {
+        peerAddress.value = "";
+        addressHelp.open = false;
+        pairReport.hidden = true;
+    }
     if (reason) {
         openSound();
         soundStatus.textContent = reason;
@@ -871,6 +881,14 @@ function stopSound(reason = "") {
 async function startSound() {
     if (soundAttempt || peerType === null)
         return;
+    const address = peerAddress.value.trim();
+    if (address && !privateIPv4(address)) {
+        addressHelp.open = true;
+        soundStatus.textContent = "Enter a private Wi-Fi address such as 192.168.1.24, or clear it to pair automatically.";
+        peerAddress.focus();
+        return;
+    }
+    pairReport.hidden = true;
     const attempt = soundAttempt = new AbortController();
     const sender = peerType === PeerType.Sender;
     document.body.classList.add("soundSession");
@@ -886,12 +904,48 @@ async function startSound() {
             recieverWRTC = peer;
         let watchdog = 0;
         let verifying = false;
+        let checking = false;
+        let reached = false;
+        let addresses = "";
+        let accepted = "pending";
+        const updateNetwork = () => {
+            if (!checking || verifying || attempt.signal.aborted)
+                return;
+            const ice = pc.iceConnectionState;
+            reached || (reached = ice === "connected" || ice === "completed" || pc.connectionState === "connected");
+            pairStats.textContent = [sender ? "Reply received" : "Reply played", addresses,
+                "Accepted routes " + accepted, "ICE " + ice, "WebRTC " + pc.connectionState,
+                "Data transport " + (pc.sctp?.state ?? "pending")].join(" · ");
+            if (reached)
+                showSoundStatus(3, "Wi-Fi connected. Checking the secure channel…");
+        };
+        const failed = () => {
+            if (attempt.signal.aborted || viewPage === ViewPage.FilesTransfer)
+                return;
+            updateNetwork();
+            if (verifying)
+                return stopSound("The link closed during confirmation. Start again on both devices.");
+            if (reached)
+                return stopSound("Wi-Fi connected, but the secure channel didn’t finish. Retry on both devices.");
+            if (!address)
+                addressHelp.open = true;
+            stopSound(address ? "No Wi-Fi connection. Check the address and make sure this network allows devices to talk to each other." :
+                "Wi-Fi didn’t connect. Allow local network access, or try the other device’s Wi-Fi address.");
+        };
+        pc.addEventListener("iceconnectionstatechange", updateNetwork, { signal: attempt.signal });
+        pc.addEventListener("connectionstatechange", () => {
+            updateNetwork();
+            if (checking && !verifying && pc.connectionState === "failed")
+                failed();
+        }, { signal: attempt.signal });
         attempt.signal.addEventListener("abort", () => clearTimeout(watchdog));
         peer.on("error", error => {
             if (attempt.signal.aborted)
                 return;
             if (viewPage === ViewPage.FilesTransfer)
                 popoverUI("error", error.message);
+            else if (checking || verifying)
+                failed();
             else
                 stopSound("Pairing interrupted. Start again on both devices.");
         });
@@ -908,13 +962,22 @@ async function startSound() {
                 bindReceiver(peer);
             privacyPopover(value);
         });
-        await pairBySound(pc, sender, tone.checked, () => peer.initWRTC(), showSoundStatus, attempt.signal);
+        const remote = await pairBySound(pc, sender, tone.checked, () => peer.initWRTC(), showSoundStatus, attempt.signal);
         if (attempt.signal.aborted || verifying)
             return;
-        watchdog = window.setTimeout(() => stopSound("Couldn’t connect. Check both devices are on the same Wi-Fi. Guest networks may block this."), 18000);
+        const routes = routesFor(remote, address);
+        const names = remote.filter(r => r.candidate.includes(".local ")).length;
+        addresses = (remote.length - names) + " IP · " + names + " mDNS" + (address ? " · manual IP" : "");
+        checking = true;
+        pairReport.hidden = false;
+        showSoundStatus(3, "Checking Wi-Fi access… Allow local network access if asked.");
+        updateNetwork();
+        watchdog = window.setTimeout(failed, 30000);
+        accepted = String(await connectRoutes(pc, routes));
+        updateNetwork();
     }
     catch (error) {
-        if (attempt.signal.aborted)
+        if (attempt.signal.aborted || viewPage === ViewPage.FilesTransfer)
             return;
         const reason = error instanceof DOMException ?
             (error.name === "NotAllowedError" ? "Allow microphone access in site settings and retry." :
