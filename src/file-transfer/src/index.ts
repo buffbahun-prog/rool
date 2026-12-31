@@ -320,6 +320,16 @@ async function createRoom() {
     privacyPopover(safetyCode);
   });
 
+  bindSender(senderWRTC);
+  await senderWS.init();
+  if (!createdRoomCodeText?.textContent) return;
+  await senderWRTC.initWRTC();
+
+  const createRoomCodeCont = document.getElementById("createRoomCodeCont");
+  createRoomCodeCont?.classList.remove("hidden");
+}
+
+function bindSender(peer: PeerTransfer) {
   let fileProgressElms: {
     fileId: number;
     elms: FileProgressElms | undefined;
@@ -327,7 +337,7 @@ async function createRoom() {
 
   let fileProgressAnims: FileProgressAnim[] = [];
 
-  senderWRTC.on("fileInfo", (payload) => {
+  peer.on("fileInfo", (payload) => {
     senderWS?.close();
     const filesInfoList = payload.files;
     fileProgressElms = filesInfoList.map((fil) => {
@@ -364,7 +374,7 @@ async function createRoom() {
     showTransfer(filesInfoList.length);
   });
 
-  senderWRTC.on("progress", (payload) => {
+  peer.on("progress", (payload) => {
     const {fileId, progressRatio, timeLeft, speed, of, reset} = payload;
     const filePrgAnim = fileProgressAnims.find(fpa => fpa.fileId === fileId);
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
@@ -381,7 +391,7 @@ async function createRoom() {
     smoothProgressTo(targetRadian, filePrgAnim, reset);
   });
 
-  senderWRTC.on("transferPause", (payload) => {
+  peer.on("transferPause", (payload) => {
     const {by, paused} = payload;
     if (by === "remote") applyRemotePause(paused, "reciever");
     else {
@@ -390,7 +400,7 @@ async function createRoom() {
     }
   });
 
-  senderWRTC.on("filePause", (payload) => {
+  peer.on("filePause", (payload) => {
     const {fileId, by, paused} = payload;
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
     if (!filePrgElm?.elms) throw new Error("No file with fileId: " + fileId + " found");
@@ -402,20 +412,13 @@ async function createRoom() {
     }
   });
 
-  senderWRTC.on("fileUploadComplete", (payload) => {
+  peer.on("fileUploadComplete", (payload) => {
     const {fileId} = payload;
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
     if (!filePrgElm?.elms) throw new Error("No file with fileId: " + fileId + " found");
     filePrgElm.elms.uploadStatusElm.textContent = "Sent";
     finishFile(filePrgElm.elms);
   });
-
-  await senderWS.init();
-  if (!createdRoomCodeText?.textContent) return;
-  await senderWRTC.initWRTC();
-
-  const createRoomCodeCont = document.getElementById("createRoomCodeCont");
-  createRoomCodeCont?.classList.remove("hidden");
 }
 
 roomJoinBtn?.addEventListener("click", async () => {
@@ -434,6 +437,7 @@ roomJoinBtn?.addEventListener("click", async () => {
   roomJoinBtn.setAttribute("disabled", "disabled");
   if (infoBarR) infoBarR.classList.add("show-info");
   if (infoBarTextR) infoBarTextR.textContent = "Joining…";
+  document.getElementById("pairReceive")!.hidden = true;
   recieverWS = new RecieverWS();
   recieverWS.on("error", () => {
     if (viewPage !== ViewPage.JoinRoom) return;
@@ -477,6 +481,12 @@ roomJoinBtn?.addEventListener("click", async () => {
     privacyPopover(safetyCode);
   });
 
+  bindReceiver(recieverWRTC);
+  await recieverWRTC.initWRTC();
+  await recieverWS.init(roomCode);
+});
+
+function bindReceiver(peer: PeerTransfer) {
   let fileProgressElms: {
     fileId: number;
     elms: FileProgressElms | undefined;
@@ -512,7 +522,7 @@ roomJoinBtn?.addEventListener("click", async () => {
     }
   }
 
-  recieverWRTC.on("fileInfo", (payload) => {
+  peer.on("fileInfo", (payload) => {
     for (const file of payload.files) names.set(file.fileId, file.fileName);
     recieverWS?.close();
     const filesInfoList = payload.files;
@@ -567,7 +577,7 @@ roomJoinBtn?.addEventListener("click", async () => {
     showTransfer(filesInfoList.length);
   });
 
-  recieverWRTC.on("progress", (payload) => {
+  peer.on("progress", (payload) => {
     const {fileId, progressRatio, timeLeft, speed, of, reset} = payload;
     const filePrgAnim = fileProgressAnims.find(fpa => fpa.fileId === fileId);
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
@@ -584,21 +594,21 @@ roomJoinBtn?.addEventListener("click", async () => {
     smoothProgressTo(targetRadian, filePrgAnim);
   });
 
-  recieverWRTC.on("isHashing", (payload) => {
+  peer.on("isHashing", (payload) => {
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === payload.fileId);
     if (!filePrgElm?.elms) throw new Error("no progress percentage element found for fileId: " + payload.fileId);
     filePrgElm.elms.uploadStatusElm.textContent = "Checking file…";
     filePrgElm.elms.pauseBtnElm.disabled = true;
   });
 
-  recieverWRTC.on("isFileValid", ({fileId, isValid}) => {
+  peer.on("isFileValid", ({fileId, isValid}) => {
     const row = fileProgressElms.find(item => item.fileId === fileId)?.elms;
     if (!row || isValid) return;
     row.uploadStatusElm.textContent = "Verification failed. Send this file again.";
     finishFile(row);
   });
 
-  recieverWRTC.on("fileReady", ({fileId}) => {
+  peer.on("fileReady", ({fileId}) => {
     const row = fileProgressElms.find(item => item.fileId === fileId)?.elms;
     if (!row) return;
     finishFile(row);
@@ -612,7 +622,7 @@ roomJoinBtn?.addEventListener("click", async () => {
     updateSelection();
   });
 
-  recieverWRTC.on("transferPause", (payload) => {
+  peer.on("transferPause", (payload) => {
     const {by, paused} = payload;
     if (by === "remote") applyRemotePause(paused, "sender");
     else {
@@ -621,7 +631,7 @@ roomJoinBtn?.addEventListener("click", async () => {
     }
   });
 
-  recieverWRTC.on("filePause", (payload) => {
+  peer.on("filePause", (payload) => {
     const {fileId, by, paused} = payload;
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
     if (!filePrgElm?.elms) throw new Error("No file with fileId: " + fileId + " found");
@@ -634,18 +644,15 @@ roomJoinBtn?.addEventListener("click", async () => {
     }
   });
 
-  downloadBtn.addEventListener("click", async () => {
+  downloadBtn.onclick = async () => {
     saving = true;
     updateSelection();
     const ids = fileProgressElms.map(item => item.fileId).filter(id => selectedFileIdsForDwnld.get(id));
     for (const id of ids) await saveFile(id);
     saving = false;
     updateSelection();
-  });
-
-  await recieverWRTC.initWRTC();
-  await recieverWS.init(roomCode);
-});
+  };
+}
 
 const popoverElm = document.getElementById("privacyPopover");
 
@@ -884,3 +891,24 @@ function smoothProgressTo(targetAngle: number, animMap: FileProgressAnim, reset 
 
   animMap.animId = requestAnimationFrame(renderFrame);
 }
+
+// Keep the audio modem and Wi-Fi pairing lifecycle out of room transfers.
+async function openNearby() {
+  const sender = peerType === PeerType.Sender;
+  const view = viewPage;
+  if (sender && !fileHandles.length) return;
+  const module = await import("./sound/dialog").catch(() => null);
+  if (viewPage !== view || senderWS || recieverWS) return;
+  if (!module) return popoverUI("error","Reconnect once to update offline pairing.");
+  module.openPairing(sender, sender ? fileHandles : [], peer => {
+    if (sender) {
+      senderWRTC = peer;
+      bindSender(peer);
+    } else {
+      recieverWRTC = peer;
+      bindReceiver(peer);
+    }
+  }, message => popoverUI("error", message));
+}
+document.getElementById("pairSend")!.onclick = openNearby;
+document.getElementById("pairReceive")!.onclick = openNearby;

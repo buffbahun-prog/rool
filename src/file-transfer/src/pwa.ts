@@ -6,6 +6,7 @@ const install = document.getElementById("install")!;
 const notice = document.getElementById("offline")!;
 
 function updateConnection() {
+  document.body.classList.toggle("offlineFiles", !navigator.onLine && page === "Files");
   notice.hidden = navigator.onLine || lab;
   document.getElementById("soundLink")!.hidden = navigator.onLine || (page !== "Files" && page !== "Chat");
   const network = document.getElementById("network")!;

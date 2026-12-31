@@ -35,7 +35,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
   private parallelEnabled = false;
 
   private enableParallel() {
-    if (this.probe || this.parallel || !this.dataChannel || !this.fileMetadataList ||
+    if (this.localPeer || this.probe || this.parallel || !this.dataChannel || !this.fileMetadataList ||
         this.fileMetadataList.reduce((size, file) => size + file.fileSize, 0) < 16 * 1024 * 1024) return;
     this.parallelEnabled = true;
     this.parallel = new ParallelTransfer(this.dataChannel, this.peerType === PeerType.Sender,
@@ -99,14 +99,15 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
   
   private speedCalc: SpeedCalculator;
 
-  constructor(peerType: PeerType, fileList: FileSystemFileHandle[] | File[], private readonly probe?: Probe | Transport, private readonly clipboard?: ClipboardLink) {
+  constructor(peerType: PeerType, fileList: FileSystemFileHandle[] | File[], private readonly probe?: Probe | Transport, private readonly clipboard?: ClipboardLink,
+      private readonly localPeer?: RTCPeerConnection) {
     super();
 
     this.transferState = TransferState.Start;
 
     this.peerType = peerType;
 
-    this.pc = createPeerConnection();
+    this.pc = localPeer ?? createPeerConnection();
 
     this.pendingCandidates = [];
 
@@ -124,6 +125,22 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
     this.remoteTransferPause = false;
 
     this.speedCalc = new SpeedCalculator();
+  }
+
+  // Sound owns negotiation. Only install the encrypted transfer protocol here.
+  async prepareLocalChannel() {
+    if (!this.localPeer) throw new Error("Missing local connection.");
+    this.localEncKeys = await generateEncryptionKeyPair();
+    this.localSigKeys = await generateSigningKeyPair();
+    if (this.sendFailed) throw new Error("Pairing stopped.");
+    if (this.peerType === PeerType.Sender) {
+      this.dataChannelEvents();
+    } else {
+      this.pc.ondatachannel = ({channel}) => {
+        this.dataChannel = channel;
+        this.dataChannelEvents();
+      };
+    }
   }
 
   async initWRTC() {
@@ -231,6 +248,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
   }
 
   private interrupt() {
+    if (this.localPeer) return this.failSend(new Error("Wi-Fi disconnected. Pair by sound again."));
     if (!this.active || this.finished) return;
     if (!this.room) return this.failSend(new Error("Room unavailable. Pair the devices again."));
     if (!this.interrupted) {
@@ -306,6 +324,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
       try { this.sendSnapshot(); } catch { lost(); }
     } else {
       channel.onopen = () => this.onUpdateTransferState(TransferState.PublicKeySend);
+      if (this.localPeer && channel.readyState === "open") this.onUpdateTransferState(TransferState.PublicKeySend);
     }
   }
 
@@ -737,7 +756,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
 }
 
   private onUpdateTransferState(to: TransferState) {
-    if (this.transferState >= to) return;
+    if (this.transferState >= to || (this.localPeer && this.sendFailed)) return;
     this.transferState = to;
     switch (to) {
         case TransferState.Start:
@@ -1147,6 +1166,14 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
         ackPacket[1] = outFileId;
         await this.sendWithBackPressure(ackPacket);
     }
+  }
+
+  cancelLocalPairing() {
+    if (!this.localPeer) return;
+    this.sendFailed = true;
+    this.sender?.stop();
+    this.dataChannel = null;
+    this.pc.close();
   }
 
   stopBenchmark() {

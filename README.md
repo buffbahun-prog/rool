@@ -22,6 +22,17 @@ After setup you can reopen the app, choose files and enter a room code offline. 
 
 New links use `/?roomCode=ABCDE`. Cloudflare redirects old `/file-transfer/` links to the root and retains the query. Updates activate after all tabs running the previous version close.
 
+## Pair by sound on the same Wi-Fi
+
+Once Rool is available offline on both devices, you can pair without internet or a room code. Connect both devices to the same Wi-Fi, disconnect headphones and keep the devices about 20 cm apart with moderate speaker volume.
+
+1. Choose **Receive files → Pair by sound → Start listening** on the receiver. Allow microphone access and wait for the listening prompt.
+2. On the sender choose **Send files**, select files and tap **Pair by sound → Send signal**. Allow microphone access. The other device replies automatically.
+3. Check that the temporary pairing names correspond to the two screens. Compare all six digits and tap **Pair** on both devices only if they match. Cancel if they differ.
+4. Keep both screens open. Save verified files on the receiver.
+
+The microphone captures pairing signals only during setup. Nearby microphones can pick up network details. Names are temporary labels, not authenticated identities. The audio exchange carries complete WebRTC descriptions with host candidates. File data travels over one encrypted local data channel, without a room service, STUN server or TURN relay. The 4 KB sound-only limit does not apply. If the local network blocks the connection, use a different trusted Wi-Fi network or a regular room code when online. A lost connection requires pairing again.
+
 ## Share by sound
 
 Open Rool online once on each device and wait for **App available offline**. When offline, choose **Share by sound** in Files or Chat. If your browser still reports online on a disconnected Wi-Fi network, the cached page is also available at `/?sound`.
