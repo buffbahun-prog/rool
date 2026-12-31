@@ -81,11 +81,30 @@ function decode(data) {
     }
     return text;
 }
-function validRoute(line) {
-    const match = /^candidate:[\w+/.-]+ 1 udp (\d{1,10}) (\S+) (\d{1,5}) typ host(?: [\w-]+ [\w+/.:-]+)*$/i.exec(line);
-    return match && +match[1] <= 0xffffffff && local(match[2]) && +match[3] > 0 && +match[3] <= 65535;
+function validRoute(line, standard) {
+    const match = /^candidate:[\w+/.-]+ 1 (udp|tcp) (\d{1,10}) (\S+) (\d{1,5}) typ (host|srflx)(?: [\w-]+ [\w+/.:-]+)*$/i.exec(line);
+    if (!match || +match[2] > 0xffffffff || !+match[4] || +match[4] > 65535)
+        return false;
+    const address = match[3];
+    if (match[1].toLowerCase() === "tcp" && !/ tcptype (active|passive|so)( |$)/i.test(line))
+        return false;
+    if (match[5].toLowerCase() === "host" && local(address))
+        return true;
+    if (!standard)
+        return false;
+    const [first] = ipv4(address);
+    if (first > 0 && first !== 127 && first < 224)
+        return true;
+    if (!/^[23][\da-f]{3}:[\da-f:]+$/i.test(address))
+        return false;
+    try {
+        return !!new URL("http://[" + address + "]/");
+    }
+    catch {
+        return false;
+    }
 }
-function parse(text, type) {
+function parse(text, type, standard) {
     const [header, ...routes] = text.split("\n\n");
     const sdp = header + "\r\n";
     const lines = sdp.split("\r\n");
@@ -102,23 +121,25 @@ function parse(text, type) {
         !/^[\w.-]{1,16}$/.test(mid) || !/^[\w+/]+$/.test(ufrag) || !/^[\w+/]+$/.test(one("a=ice-pwd:")) ||
         !/^sha-256 (?:[a-f\d]{2}:){31}[a-f\d]{2}$/i.test(one("a=fingerprint:")) ||
         !(type === "offer" ? ["actpass"] : ["active", "passive"]).includes(one("a=setup:")) ||
-        !routes.length || !routes.every(validRoute))
+        !routes.length || !routes.every(line => validRoute(line, true)))
         throw new Error(unsupported);
-    const candidates = routes.map(candidate => ({ candidate, sdpMid: mid, sdpMLineIndex: 0, usernameFragment: ufrag }));
+    const candidates = routes.filter(line => validRoute(line, standard)).map(candidate => ({ candidate, sdpMid: mid, sdpMLineIndex: 0, usernameFragment: ufrag }));
+    if (!candidates.length)
+        throw new Error("No shared local route. Check Wi-Fi or turn off Local network only on both devices.");
     return { description: { type, sdp }, candidates };
 }
-export function describe(desc, session, audible, extra = []) {
+export function describe(desc, session, audible, extra = [], standard = false) {
     if (desc.type !== "offer" && desc.type !== "answer")
         throw new Error(unsupported);
     const lines = (desc.sdp ?? "").trimEnd().split(/\r?\n/);
     const routes = new Set([...lines.filter(l => l.startsWith("a=candidate:")), ...extra]
-        .map(l => l.replace(/^a=/, "")).filter(validRoute));
+        .map(l => l.replace(/^a=/, "")).filter(line => validRoute(line, standard)));
     if (!routes.size)
         throw new Error("No usable local address. Join the same private Wi-Fi and allow local network access, then retry.");
     // Defer checks until after the reply. Keep the SDP and trickled candidates separate.
     const sdp = lines.filter(l => !/^a=(candidate:|end-of-candidates)/.test(l)).join("\r\n") + "\r\n";
     const text = [sdp.slice(0, -2), ...routes].join("\n\n");
-    parse(text, desc.type);
+    parse(text, desc.type, standard);
     const body = encode(text);
     const count = Math.ceil(body.length / payloadSize);
     if (count > maxParts)
@@ -135,7 +156,7 @@ export function describe(desc, session, audible, extra = []) {
         return frame;
     });
 }
-export function reader(type, session, progress) {
+export function reader(type, session, progress, standard = false) {
     const parts = new Map();
     let count = 0, mode = -1;
     return (frame) => {
@@ -158,7 +179,7 @@ export function reader(type, session, progress) {
         const body = new Uint8Array((total - 1) * payloadSize + parts.get(total - 1).length);
         for (const [i, part] of parts)
             body.set(part, i * payloadSize);
-        return { ...parse(decode(body), type), session: id, audible: Boolean(flags & 2) };
+        return { ...parse(decode(body), type, standard), session: id, audible: Boolean(flags & 2) };
     };
 }
 // The optional address is entered on this device, never transmitted by sound.
@@ -177,7 +198,7 @@ export function routesFor(candidates, address = "") {
     }
     for (const route of candidates) {
         const parts = route.candidate.split(" ");
-        if (seen.has(parts[5]) || parts[4].includes(":"))
+        if (seen.has(parts[5]) || parts[4].includes(":") || parts[7] !== "host" || parts[2].toLowerCase() !== "udp")
             continue;
         seen.add(parts[5]);
         parts[0] = "candidate:" + (routes.length + 1);
@@ -186,11 +207,13 @@ export function routesFor(candidates, address = "") {
     }
     return routes;
 }
-export async function connectRoutes(pc, routes) {
+export async function connectRoutes(peer, routes) {
+    const pc = peer.pairingConnection;
     if (!pc.localDescription || !pc.remoteDescription || pc.signalingState !== "stable")
         throw new Error("The connection details are incomplete. Restart pairing on both devices.");
-    const results = await Promise.allSettled(routes.map(route => pc.addIceCandidate(route)));
-    const accepted = results.filter(result => result.status === "fulfilled").length;
+    const before = peer.rejectedCandidates;
+    await peer.addRemoteCandidate(routes.map(route => JSON.stringify(route)));
+    const accepted = routes.length - (peer.rejectedCandidates - before);
     if (!accepted)
         throw new Error("The browser rejected all Wi-Fi addresses. Update Rool on both devices and try again.");
     return accepted;

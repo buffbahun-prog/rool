@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import {describe,reader,connectRoutes,routesFor} from "../public/dist/file-transfer/src/sound/description.js";
+import {PeerTransfer} from "../public/dist/file-transfer/src/core/peer-transfer.js";
 import {waveform} from "../public/dist/file-transfer/src/sound/codec.js";
 
 const fingerprint = Array.from({length:32},(_,i)=>i.toString(16).padStart(2,"0")).join(":").toUpperCase();
@@ -118,12 +119,13 @@ test("route checks require stable descriptions and tolerate one rejected candida
             seen.push(route);
             if(route.candidate.includes(".local")) throw new Error("unresolvable");
         }};
-    await assert.rejects(connectRoutes(pc,routes),/incomplete/);
+    const peer=Object.assign(Object.create(PeerTransfer.prototype),{pc,rejectedRoutes:0,pendingCandidates:[]});
+    await assert.rejects(connectRoutes(peer,routes),/incomplete/);
     assert.equal(seen.length,0);
     pc.signalingState="stable";
-    assert.equal(await connectRoutes(pc,routes),1);
+    assert.equal(await connectRoutes(peer,routes),1);
     assert.deepEqual(seen,routes);
-    await assert.rejects(connectRoutes(pc,candidates),/rejected all/);
+    await assert.rejects(connectRoutes(peer,candidates),/rejected all/);
 });
 
 test("sound rejects oversized messages and unsupported media before playback",()=>{
@@ -142,4 +144,28 @@ test("a lost part cannot be filled by another pairing attempt",()=>{
     assert.equal(read(first[0]),undefined);
     for(const frame of second) assert.equal(read(frame),undefined);
     assert.equal(first.slice(1).map(read).at(-1).session,42);
+});
+
+test("standard sound carries STUN, IPv6 and TCP alongside local routes",()=>{
+    const routes = [
+        host("192.168.1.17"),
+        host("203.0.113.9").replace("typ host","typ srflx raddr 192.168.1.17 rport 54321"),
+        host("2001:db8::4"),
+        host(mdns).replace("UDP","tcp")+" tcptype active"
+    ];
+    const frames = describe(fixture("offer",[]),33,false,routes,true);
+    const standard = frames.map(reader("offer",33,undefined,true)).at(-1);
+    assert.deepEqual(standard.candidates.map(r=>r.candidate),routes.map(r=>r.slice(2)));
+    assert.equal(routesFor([standard.candidates[1]],"192.168.1.4").length,1);
+    const local = frames.map(reader("offer",33)).at(-1);
+    assert.deepEqual(local.candidates,[standard.candidates[0],standard.candidates[3]]);
+    const offline = describe(fixture("offer",[]),33,false,routes,false);
+    assert.deepEqual(offline.map(reader("offer",33,undefined,true)).at(-1).candidates,local.candidates);
+});
+
+test("local-only receiver rejects a public-only answer and standard rejects invalid addresses",()=>{
+    const frames = describe(fixture("answer",["203.0.113.9"]),34,false,[],true);
+    assert.throws(()=>frames.map(reader("answer",34)),/shared local route/);
+    for(const addr of ["127.0.0.1","::1","0.0.0.0","224.0.0.1","invalid.example"])
+        assert.throws(()=>describe(fixture("offer",[addr]),34,false,[],true),/No usable/);
 });

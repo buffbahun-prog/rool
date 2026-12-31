@@ -39,7 +39,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
         this.fileMetadataList.reduce((size, file) => size + file.fileSize, 0) < 16 * 1024 * 1024) return;
     this.parallelEnabled = true;
     this.parallel = new ParallelTransfer(this.dataChannel, this.peerType === PeerType.Sender,
-        packet => void this.onRecieveData(packet), Boolean(this.localPeer));
+        packet => void this.onRecieveData(packet), this.localPeer?.getConfiguration().iceServers?.length === 0);
   }
 
   private stopParallel() {
