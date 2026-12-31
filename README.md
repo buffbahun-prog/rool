@@ -26,8 +26,8 @@ New links use `/?roomCode=ABCDE`. Cloudflare redirects old `/file-transfer/` lin
 
 Once Rool is available offline on both devices, you can pair without internet or a room code. Connect both devices to the same Wi-Fi, disconnect headphones and keep the devices about 20 cm apart with moderate speaker volume.
 
-1. Choose **Receive files → Pair by sound → Start listening** on the receiver. Allow microphone access and wait for the listening prompt.
-2. On the sender choose **Send files**, select files and tap **Pair by sound → Send signal**. Allow microphone access. The other device replies automatically.
+1. On the sender select files. On the receiver open **Receive files**.
+2. Choose **Pair by sound → Start pairing** on both devices in either order. Allow microphone access. The sender repeats a short invitation for up to 90 seconds. The receiver answers automatically. Only then does the sender play the longer connection signal.
 3. Check that the temporary pairing names correspond to the two screens. Compare all six digits and tap **Pair** on both devices only if they match. Cancel if they differ.
 4. Keep both screens open. Save verified files on the receiver.
 
