@@ -446,3 +446,33 @@ body:not(.inChat) #clipboard:has(#clipSetup[hidden]) { text-align: center }
 .padFeedback { display: flex; justify-content: center; gap: 24px; grid-column: 1 / -1 }
 .padFeedback label { display: flex; align-items: center; gap: 6px; min-height: 44px; cursor: pointer }
 .padFeedback input { width: 18px; height: 18px; accent-color: var(--player) }
+
+/* Orbit uses the whole host screen. Controller and Tilt Rally layouts stay independent. */
+body.orbitHost { max-width: none; padding: 0; background: #080a13 }
+.orbitHost section#rally { max-width: none; height: 100dvh; display: flex; flex-direction: column }
+.orbitHost .rallyNav { padding: 4px clamp(12px, 2vw, 36px); background: #10121e; border-bottom: 1px solid #283247 }
+.orbitHost .scoreStrip { flex: 1; padding: 0 12px; gap: clamp(12px, 2vw, 36px) }
+.orbitHost .scoreStrip h2 { font-size: 1.55rem }
+.orbitHost .rallyNav button { margin: 0; padding: 6px 14px; min-height: 42px }
+.orbitHost #court { display: flex; flex-direction: column; flex: 1; min-height: 0 }
+.orbitHost #players { width: min(96%, 1040px); margin: 8px auto 0 }
+.orbitHost .arena { width: 100%; flex: 1; min-height: 0 }
+.orbitHost #field { position: absolute; inset: 0; height: 100%; object-fit: contain; border: 0; border-radius: 0; background: transparent }
+.orbitHost #gameOverlay { background: transparent; justify-items: center; align-content: center }
+.orbitHost #call, .orbitHost #instructions { padding: 12px 22px; background: #060b18f2; border-radius: 10px }
+.orbitHost #call { font-size: clamp(1.6rem, 4vw, 4rem) }
+.orbitHost #instructions { max-width: min(92vw, 440px); margin: 6px 0; color: #e3e8fa }
+.orbitHost .counting #call { font-size: clamp(2.4rem, 7vh, 5rem); line-height: 1; border-radius: 50%; padding: .22em .48em }
+.orbitHost #instructions:empty { display: none }
+.orbitHost #offline { position: fixed; bottom: 0; z-index: 1 }
+@media (max-width: 900px) {
+  .orbitHost .rallyNav { gap: 6px; flex-wrap: wrap }
+  .orbitHost .scoreStrip { gap: 8px; padding: 0; font-size: .84rem }
+  .orbitHost .rallyNav button { padding: 5px 9px; font-size: .85rem }
+  .orbitHost .scoreStrip h2 { display: none }
+  .orbitHost .scoreStrip { justify-content: center }
+}
+@media (max-width: 600px) {
+  .orbitHost .scoreStrip { order: -1; flex-basis: 100% }
+  .orbitHost .rallyNav { font-size: .8rem }
+}

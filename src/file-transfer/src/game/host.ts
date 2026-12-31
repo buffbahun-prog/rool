@@ -10,10 +10,35 @@ const el = (id: string) => document.getElementById(id)!;
 const names = ["P1 · Bottom", "P2 · Top"];
 const buttons = (id: string) => el(id) as HTMLButtonElement;
 
+function orbitLayout() {
+    document.body.classList.add("orbitHost");
+    const bar = document.querySelector(".rallyNav")!;
+    bar.insertBefore(document.querySelector(".scoreStrip")!, el("gameMusic"));
+    bar.appendChild(el("gamePause"));
+    if (!document.fullscreenEnabled) return;
+    const toggle = document.createElement("button");
+    const refresh = () => {
+        toggle.textContent = document.fullscreenElement ? "Exit fullscreen" : "Fullscreen";
+    };
+    refresh();
+    toggle.onclick = async () => {
+        try {
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else await document.documentElement.requestFullscreen();
+        } catch {
+            toggle.textContent = "Fullscreen unavailable";
+            toggle.disabled = true;
+        }
+    };
+    document.addEventListener("fullscreenchange", refresh);
+    bar.appendChild(toggle);
+}
+
 export function host(count: 1 | 2, orbit = false) {
     const game = orbit ? new Orbit(count) : new Rally(count);
     const field = el("field") as HTMLCanvasElement;
     if (orbit) {
+        orbitLayout();
         el("gameTitle").firstChild!.textContent = "Orbit ";
         field.setAttribute("aria-label", "Orbit Rally spherical court");
     }
@@ -74,7 +99,12 @@ export function host(count: 1 | 2, orbit = false) {
             deadline = performance.now() + 3000;
             state = "countdown";
         }
-        music(state === "playing" || state === "countdown");
+        const active = state === "playing" || state === "countdown";
+        music(active);
+        if (orbit) {
+            el("players").hidden = active;
+            el("court").classList.toggle("counting", state === "countdown");
+        }
         const waiting = !allReady();
         el("gameOverlay").hidden = state === "playing";
         const headline = notice();
