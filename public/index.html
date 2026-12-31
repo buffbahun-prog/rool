@@ -370,6 +370,14 @@
     <p id="soundStatus" role="status"></p>
     <button class="primary" id="soundStart">Start pairing</button>
     <button id="soundCancel">Cancel</button>
+    <section id="soundDiagnostics" hidden>
+      <p class="soundNote">Logs include IP addresses and ports. Save both devices’ logs before retrying. Share privately.</p>
+      <div><button id="soundCopy">Copy log</button><button id="soundSave">Save .txt</button></div>
+      <span id="soundFeedback" role="status"></span>
+      <details id="soundDetails"><summary>View log snapshot</summary>
+        <textarea id="soundLog" readonly spellcheck="false" aria-label="Sound pairing log"></textarea>
+      </details>
+    </section>
   </dialog>
   <div id="privacyPopover" popover="manual" role="dialog" aria-labelledby="verify">
     <h2 id="verify">Compare codes</h2>
