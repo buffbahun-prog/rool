@@ -1,8 +1,8 @@
 import { loadModem, waveform } from "./codec.js";
-import { describe, reader, routeSummary } from "./description.js";
+import { describe, reader } from "./description.js";
 // The speaker and microphone take turns. The sender only accepts a reply
 // carrying this attempt's ID. The normal safety code authenticates the peer.
-export async function pairBySound(peer, sender, audible, status, signal, localOnly, reportLocal) {
+export async function pairBySound(peer, sender, audible, status, signal) {
     const pc = peer.pairingConnection;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw new Error("Open Rool over HTTPS and allow microphone access.");
@@ -13,19 +13,6 @@ export async function pairBySound(peer, sender, audible, status, signal, localOn
     catch {
         ctx = new AudioContext();
     }
-    // Capture exactly the JSON messages normally forwarded by the room socket.
-    const candidates = [];
-    let initial;
-    const capture = ({ value }) => { initial = JSON.parse(value); };
-    const collect = ({ value }) => {
-        const route = JSON.parse(value).candidate;
-        if (route)
-            candidates.push(route);
-    };
-    const descriptionEvent = sender ? "offer" : "answer";
-    const candidateEvent = sender ? "senderCandidates" : "recieverCandidates";
-    peer.on(descriptionEvent, capture);
-    peer.on(candidateEvent, collect);
     let stream;
     let release;
     let node;
@@ -48,10 +35,8 @@ export async function pairBySound(peer, sender, audible, status, signal, localOn
                     resolve();
             };
         });
-        // A stalled interface must not discard usable addresses from Wi-Fi.
-        clearTimeout(timer);
-        const deadline = new Promise(resolve => { timer = window.setTimeout(resolve, 10000); });
-        await Promise.race([failure, ready, deadline]);
+        timeout(15000, "Wi-Fi setup took too long. Check your network and try again.");
+        await Promise.race([failure, ready]);
         clearTimeout(timer);
         pc.onicegatheringstatechange = null;
     }
@@ -94,7 +79,7 @@ export async function pairBySound(peer, sender, audible, status, signal, localOn
                     return;
                 status(offer ? 1 : 2, "Receiving part " + (done + 1) + " of " + total + "…");
                 timeout(18000, "Part of the signal was missed. Move closer and restart both devices.");
-            }, !localOnly);
+            });
             const packet = new Promise(resolve => {
                 processor.port.onmessage = ({ data }) => {
                     if (stopped)
@@ -117,13 +102,10 @@ export async function pairBySound(peer, sender, audible, status, signal, localOn
             return Promise.race([failure, packet]);
         }
         async function play(session, mode) {
+            status(sender ? 1 : 2, "Gathering local connection details…");
             await gather();
-            const gathered = pc.localDescription;
-            const routes = (gathered.sdp ?? "").split(/\r?\n/).filter(l => l.startsWith("a=candidate:"));
-            const frames = describe(initial ?? gathered, session, mode, [...candidates, ...routes], !localOnly);
-            if (localOnly)
-                reportLocal(routeSummary([...candidates, ...routes.map(l => l.slice(2))]) +
-                    (pc.iceGatheringState === "complete" ? "" : " (gathering timed out)"));
+            // Read the final SDP, never the provisional createOffer/createAnswer output.
+            const frames = describe(pc.localDescription, session, mode);
             for (const [index, frame] of frames.entries()) {
                 if (index)
                     await Promise.race([failure, new Promise(resolve => setTimeout(resolve, 400))]);
@@ -145,28 +127,24 @@ export async function pairBySound(peer, sender, audible, status, signal, localOn
             const session = crypto.getRandomValues(new Uint32Array(1))[0];
             await play(session, audible);
             const answer = await listen("answer", session);
-            await Promise.race([failure, peer.setAnswer(JSON.stringify(answer.description))]);
-            return answer.candidates;
+            await Promise.race([failure, pc.setRemoteDescription(answer.description)]);
         }
         else {
             const offer = await listen("offer");
             status(2, "Preparing the reply…");
             timeout(10000, "Couldn’t prepare a reply. Try again on both devices.");
-            await Promise.race([failure, peer.setOffer(JSON.stringify(offer.description))]);
+            await Promise.race([failure, pc.setRemoteDescription(offer.description)]);
+            const answer = await Promise.race([failure, pc.createAnswer()]);
+            await Promise.race([failure, pc.setLocalDescription(answer)]);
             // Leave time for the sender's speaker to drain before replying.
             await Promise.race([failure, new Promise(resolve => setTimeout(resolve, 650))]);
-            // Do not begin remote ICE checks until both devices have finished
-            // signaling. Otherwise the reply consumes the receiver's ICE budget.
             await play(offer.session, offer.audible);
-            return offer.candidates;
         }
     }
     finally {
         stopped = true;
         clearTimeout(timer);
         signal.removeEventListener("abort", abort);
-        peer.off(descriptionEvent, capture);
-        peer.off(candidateEvent, collect);
         pc.onicegatheringstatechange = null;
         node?.port.close();
         node?.disconnect();
