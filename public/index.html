@@ -26,7 +26,7 @@
     <button id="install" hidden>Install app</button>
   </header>
   <main>
-    <p id="offline" role="status" hidden>You're offline. You can select files now. Reconnect to create or join a room.</p>
+    <p id="offline" role="status" hidden>You're offline. On the same Wi-Fi, choose Pair by sound to transfer files.</p>
     <section id="transferLanding">
       <div class="city">
         <div class="hero">
@@ -41,7 +41,7 @@
         </button>
         <button id="recieveFileLocal">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-6-6 6 6 6-6M4 15v5h16v-5"/></svg>
-          <strong>Receive files</strong><span>Enter a code or paste a link</span>
+          <strong>Receive files</strong><span>Use a code, link or sound</span>
         </button>
       </div>
     </section>
@@ -299,6 +299,7 @@
       </div>
       <ul id="localFileList"></ul>
       <button id="localFileUploadNextBtn" class="primary">Create link and code</button>
+      <button class="soundChoice" id="soundSend">Pair by sound <span>Same Wi-Fi · No internet needed</span></button>
     </section>
 
     <section id="qrExchangeCard" class="hidden">
@@ -319,6 +320,7 @@
         <input id="code" maxlength="5" class="pin" type="text" placeholder="ABCDE" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="pinHelp">
         <p id="pinHelp" role="status"></p>
         <button id="roomJoinBtn" class="primary">Connect</button>
+        <button class="soundChoice" id="soundReceive">Pair by sound <span>Same Wi-Fi · No internet needed</span></button>
         <p id="infoBarR" role="status"><span id="infoBarTextR"></span></p>
       </div>
     </section>
@@ -347,6 +349,23 @@
     </footer>
   </main>
   <div id="errorPop" role="status"></div>
+  <dialog id="soundDialog" aria-labelledby="pairTitle">
+    <h2 id="pairTitle">Pair by sound</h2>
+    <div id="soundSetup">
+      <p>Connect both devices to the same Wi-Fi. Keep them about 20 cm apart with speakers on and headphones disconnected.</p>
+      <p id="soundInstructions"></p>
+      <label id="toneChoice" class="labCheck"><input type="checkbox" id="pairAudible"> Use audible tones</label>
+      <p class="soundNote">Both mics listen briefly. Nearby devices can hear the signals. Compare the codes before sharing.</p>
+    </div>
+    <div id="soundSteps" hidden>
+      <ol><li>Send</li><li>Reply</li><li>Connect</li></ol>
+      <progress id="soundProgress" aria-label="Pairing step"></progress>
+      <p>Keep both screens open and the devices close.</p>
+    </div>
+    <p id="soundStatus" role="status"></p>
+    <button class="primary" id="soundStart">Start pairing</button>
+    <button id="soundCancel">Cancel</button>
+  </dialog>
   <div id="privacyPopover" popover="manual" role="dialog" aria-labelledby="verify">
     <h2 id="verify">Compare codes</h2>
     <p>Continue only if both devices show this safety code.</p>

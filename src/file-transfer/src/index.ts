@@ -1,3 +1,4 @@
+import { pairBySound } from "./sound/pair";
 import "./pwa";
 import { formatFileSize, formatTimeLeft, getFileCategory } from "./utils/convert";
 import { FileMetadata, PeerType, ViewPage } from "./types";
@@ -46,7 +47,8 @@ recieveFileLocalBtn.addEventListener('click', () => {
   peerType = PeerType.Reciever;
   viewPage = ViewPage.JoinRoom;
   updatePageUI();
-  code.focus();
+  if (navigator.onLine) code.focus();
+  else document.getElementById("soundReceive")!.focus();
 });
 
 sendFileLocalBtn.addEventListener("click", () => {
@@ -170,6 +172,7 @@ const fileTransferView = document.getElementById("localCardFileTransfer") as HTM
 const transferCancleBtn = document.getElementById("transferCancleBtn") as HTMLElement;
 
 function endSession() {
+  if (soundAttempt && viewPage !== ViewPage.FilesTransfer) return stopSound();
   if (viewPage === ViewPage.FilesTransfer && peerType === PeerType.Sender && senderWRTC?.finished) {
     location.replace("/");
     return;
@@ -236,6 +239,8 @@ function trackSession(peer: PeerTransfer, room: string) {
 const transferTitle = document.getElementById("transferTitle")!;
 const transferHint = document.getElementById("transferHint")!;
 function showTransfer(count: number) {
+  if (soundDialog.open) soundDialog.close();
+  clearInterval(progressTimer);
   const sending = peerType === PeerType.Sender;
   transferTitle.textContent = sending ? "Sending files" : "Receiving files";
   transferHint.textContent = "Keep both devices awake until the transfer finishes.";
@@ -316,11 +321,18 @@ async function createRoom() {
     senderWS.sendSenderCandidates(candidateJson);
   });
 
-  senderWRTC.on("safetyCode", (payload) => {
-    const safetyCode = payload.value;
-    privacyPopover(safetyCode);
-  });
+  senderWRTC.on("safetyCode", ({value}) => privacyPopover(value));
+  bindSender(senderWRTC);
 
+  await senderWS.init();
+  if (!createdRoomCodeText?.textContent) return;
+  await senderWRTC.initWRTC();
+
+  const createRoomCodeCont = document.getElementById("createRoomCodeCont");
+  createRoomCodeCont?.classList.remove("hidden");
+}
+
+function bindSender(peer: PeerTransfer) {
   let fileProgressElms: {
     fileId: number;
     elms: FileProgressElms | undefined;
@@ -328,7 +340,7 @@ async function createRoom() {
 
   let fileProgressAnims: FileProgressAnim[] = [];
 
-  senderWRTC.on("fileInfo", (payload) => {
+  peer.on("fileInfo", (payload) => {
     senderWS?.close();
     const filesInfoList = payload.files;
     fileProgressElms = filesInfoList.map((fil) => {
@@ -365,7 +377,7 @@ async function createRoom() {
     showTransfer(filesInfoList.length);
   });
 
-  senderWRTC.on("progress", (payload) => {
+  peer.on("progress", (payload) => {
     const {fileId, progressRatio, timeLeft, speed, of, reset} = payload;
     const filePrgAnim = fileProgressAnims.find(fpa => fpa.fileId === fileId);
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
@@ -382,7 +394,7 @@ async function createRoom() {
     smoothProgressTo(targetRadian, filePrgAnim, reset);
   });
 
-  senderWRTC.on("transferPause", (payload) => {
+  peer.on("transferPause", (payload) => {
     const {by, paused} = payload;
     if (by === "remote") applyRemotePause(paused, "reciever");
     else {
@@ -391,7 +403,7 @@ async function createRoom() {
     }
   });
 
-  senderWRTC.on("filePause", (payload) => {
+  peer.on("filePause", (payload) => {
     const {fileId, by, paused} = payload;
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
     if (!filePrgElm?.elms) throw new Error("No file with fileId: " + fileId + " found");
@@ -403,20 +415,13 @@ async function createRoom() {
     }
   });
 
-  senderWRTC.on("fileUploadComplete", (payload) => {
+  peer.on("fileUploadComplete", (payload) => {
     const {fileId} = payload;
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
     if (!filePrgElm?.elms) throw new Error("No file with fileId: " + fileId + " found");
     filePrgElm.elms.uploadStatusElm.textContent = "Sent";
     finishFile(filePrgElm.elms);
   });
-
-  await senderWS.init();
-  if (!createdRoomCodeText?.textContent) return;
-  await senderWRTC.initWRTC();
-
-  const createRoomCodeCont = document.getElementById("createRoomCodeCont");
-  createRoomCodeCont?.classList.remove("hidden");
 }
 
 roomJoinBtn?.addEventListener("click", async () => {
@@ -435,6 +440,7 @@ roomJoinBtn?.addEventListener("click", async () => {
   roomJoinBtn.setAttribute("disabled", "disabled");
   if (infoBarR) infoBarR.classList.add("show-info");
   if (infoBarTextR) infoBarTextR.textContent = "Joining…";
+  document.getElementById("soundReceive")!.hidden = true;
   recieverWS = new RecieverWS();
   recieverWS.on("error", () => {
     if (viewPage !== ViewPage.JoinRoom) return;
@@ -474,11 +480,14 @@ roomJoinBtn?.addEventListener("click", async () => {
     recieverWS?.sendRecieverCandidates(payload.value);
   });
 
-  recieverWRTC.on("safetyCode", (payload) => {
-    const safetyCode = payload.value;
-    privacyPopover(safetyCode);
-  });
+  recieverWRTC.on("safetyCode", ({value}) => privacyPopover(value));
+  bindReceiver(recieverWRTC);
 
+  await recieverWRTC.initWRTC();
+  await recieverWS.init(roomCode);
+});
+
+function bindReceiver(peer: PeerTransfer) {
   let fileProgressElms: {
     fileId: number;
     elms: FileProgressElms | undefined;
@@ -514,7 +523,7 @@ roomJoinBtn?.addEventListener("click", async () => {
     }
   }
 
-  recieverWRTC.on("fileInfo", (payload) => {
+  peer.on("fileInfo", (payload) => {
     for (const file of payload.files) names.set(file.fileId, file.fileName);
     recieverWS?.close();
     const filesInfoList = payload.files;
@@ -569,7 +578,7 @@ roomJoinBtn?.addEventListener("click", async () => {
     showTransfer(filesInfoList.length);
   });
 
-  recieverWRTC.on("progress", (payload) => {
+  peer.on("progress", (payload) => {
     const {fileId, progressRatio, timeLeft, speed, of, reset} = payload;
     const filePrgAnim = fileProgressAnims.find(fpa => fpa.fileId === fileId);
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
@@ -586,21 +595,21 @@ roomJoinBtn?.addEventListener("click", async () => {
     smoothProgressTo(targetRadian, filePrgAnim);
   });
 
-  recieverWRTC.on("isHashing", (payload) => {
+  peer.on("isHashing", (payload) => {
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === payload.fileId);
     if (!filePrgElm?.elms) throw new Error("no progress percentage element found for fileId: " + payload.fileId);
     filePrgElm.elms.uploadStatusElm.textContent = "Checking file…";
     filePrgElm.elms.pauseBtnElm.disabled = true;
   });
 
-  recieverWRTC.on("isFileValid", ({fileId, isValid}) => {
+  peer.on("isFileValid", ({fileId, isValid}) => {
     const row = fileProgressElms.find(item => item.fileId === fileId)?.elms;
     if (!row || isValid) return;
     row.uploadStatusElm.textContent = "Verification failed. Send this file again.";
     finishFile(row);
   });
 
-  recieverWRTC.on("fileReady", ({fileId}) => {
+  peer.on("fileReady", ({fileId}) => {
     const row = fileProgressElms.find(item => item.fileId === fileId)?.elms;
     if (!row) return;
     finishFile(row);
@@ -614,7 +623,7 @@ roomJoinBtn?.addEventListener("click", async () => {
     updateSelection();
   });
 
-  recieverWRTC.on("transferPause", (payload) => {
+  peer.on("transferPause", (payload) => {
     const {by, paused} = payload;
     if (by === "remote") applyRemotePause(paused, "sender");
     else {
@@ -623,7 +632,7 @@ roomJoinBtn?.addEventListener("click", async () => {
     }
   });
 
-  recieverWRTC.on("filePause", (payload) => {
+  peer.on("filePause", (payload) => {
     const {fileId, by, paused} = payload;
     const filePrgElm = fileProgressElms.find(fpe => fpe.fileId === fileId);
     if (!filePrgElm?.elms) throw new Error("No file with fileId: " + fileId + " found");
@@ -636,18 +645,15 @@ roomJoinBtn?.addEventListener("click", async () => {
     }
   });
 
-  downloadBtn.addEventListener("click", async () => {
+  downloadBtn.onclick = async () => {
     saving = true;
     updateSelection();
     const ids = fileProgressElms.map(item => item.fileId).filter(id => selectedFileIdsForDwnld.get(id));
     for (const id of ids) await saveFile(id);
     saving = false;
     updateSelection();
-  });
-
-  await recieverWRTC.initWRTC();
-  await recieverWS.init(roomCode);
-});
+  };
+}
 
 const popoverElm = document.getElementById("privacyPopover");
 
@@ -666,8 +672,14 @@ const safetyCodeMatchBtn = document.getElementById("privacyBtnMatch");
 const safetyCodeBypassBtn = document.getElementById("privacyBtnBypass");
 
 function confirmConnection(verified: boolean) {
+  if (soundAttempt && !verified) return;
   popoverElm?.hidePopover();
   document.querySelector("main")!.inert = false;
+  if (soundAttempt) {
+    showSoundStatus(3, "Waiting for the other device to confirm…");
+    soundDialog.showModal();
+    document.getElementById("soundCancel")!.focus();
+  }
   const sending = peerType === PeerType.Sender;
   (sending ? infoBarText : infoBarTextR)!.textContent = "Waiting for the other device to confirm…";
   (sending ? senderWRTC : recieverWRTC)?.onPrivaryPopoverConfirm(verified);
@@ -886,3 +898,118 @@ function smoothProgressTo(targetAngle: number, animMap: FileProgressAnim, reset 
 
   animMap.animId = requestAnimationFrame(renderFrame);
 }
+
+const soundDialog = document.getElementById("soundDialog") as HTMLDialogElement;
+const soundStart = document.getElementById("soundStart") as HTMLButtonElement;
+const soundSetup = document.getElementById("soundSetup")!;
+const soundSteps = document.getElementById("soundSteps")!;
+const soundStatus = document.getElementById("soundStatus")!;
+const soundProgress = document.getElementById("soundProgress") as HTMLProgressElement;
+const tone = document.getElementById("pairAudible") as HTMLInputElement;
+let soundAttempt: AbortController | undefined;
+let progressTimer = 0;
+
+function showSoundStatus(step: number, text: string, seconds?: number) {
+  clearInterval(progressTimer);
+  soundStatus.textContent = text;
+  soundSteps.querySelectorAll("li").forEach((item,i) => {
+    if (i+1 === step) item.setAttribute("aria-current","step");
+    else item.removeAttribute("aria-current");
+  });
+  soundProgress.removeAttribute("value");
+  if (seconds) {
+    const start = performance.now();
+    soundProgress.value = 0;
+    progressTimer = window.setInterval(() => {
+      soundProgress.value = (performance.now()-start)/(seconds*1000);
+    },100);
+  }
+}
+
+function openSound() {
+  if (senderWS || recieverWS || soundAttempt) return;
+  const sending = peerType === PeerType.Sender;
+  if (sending && !fileHandles.length) return;
+  document.getElementById("soundInstructions")!.textContent = sending ?
+    "On the other device, choose Receive files → Pair by sound → Start listening. Then start here." :
+    "Start listening here first. On the sender, choose Send files, select files and tap Pair by sound.";
+  document.getElementById("toneChoice")!.hidden = !sending;
+  soundStart.textContent = sending ? "Start pairing" : "Start listening";
+  soundSetup.hidden = soundStart.hidden = false;
+  soundSteps.hidden = true;
+  soundStatus.textContent = "";
+  soundDialog.showModal();
+  soundStart.focus();
+}
+
+function stopSound(reason = "") {
+  if (viewPage === ViewPage.FilesTransfer) return;
+  clearInterval(progressTimer);
+  soundAttempt?.abort();
+  soundAttempt = undefined;
+  (senderWRTC ?? recieverWRTC)?.cancelLocalPairing();
+  senderWRTC = recieverWRTC = null;
+  if (popoverElm?.matches(":popover-open")) popoverElm.hidePopover();
+  document.querySelector("main")!.inert = false;
+  document.body.classList.remove("soundSession");
+  soundDialog.close();
+  if (reason) {
+    openSound();
+    soundStatus.textContent = reason;
+    soundStart.textContent = "Try again";
+  }
+}
+
+async function startSound() {
+  if (soundAttempt || peerType === null) return;
+  const attempt = soundAttempt = new AbortController();
+  const sender = peerType === PeerType.Sender;
+  document.body.classList.add("soundSession");
+  soundSteps.hidden = false;
+  soundSetup.hidden = soundStart.hidden = true;
+  document.getElementById("soundCancel")!.focus();
+  try {
+    const pc = new RTCPeerConnection({iceServers:[]});
+    const peer = new PeerTransfer(peerType,sender ? fileHandles : [],undefined,undefined,pc);
+    if (sender) senderWRTC = peer;
+    else recieverWRTC = peer;
+    let watchdog = 0;
+    let verifying = false;
+    attempt.signal.addEventListener("abort", () => clearTimeout(watchdog));
+    peer.on("error", error => {
+      if (attempt.signal.aborted) return;
+      if (viewPage === ViewPage.FilesTransfer) popoverUI("error",error.message);
+      else stopSound("Pairing interrupted. Start again on both devices.");
+    });
+    peer.on("safetyCode", ({value}) => {
+      if (attempt.signal.aborted || verifying) return;
+      verifying = true;
+      clearTimeout(watchdog);
+      clearInterval(progressTimer);
+      soundDialog.close();
+      if (sender) bindSender(peer);
+      else bindReceiver(peer);
+      privacyPopover(value);
+    });
+    await pairBySound(pc,sender,tone.checked,()=>peer.initWRTC(),showSoundStatus,attempt.signal);
+    if (attempt.signal.aborted || verifying) return;
+    watchdog = window.setTimeout(() => stopSound("Couldn’t connect. Check both devices are on the same Wi-Fi. Guest networks may block this."),18000);
+  } catch (error) {
+    if (attempt.signal.aborted) return;
+    const reason = error instanceof DOMException ?
+      (error.name === "NotAllowedError" ? "Allow microphone access in site settings and retry." :
+        "Couldn’t pair. Check your microphone and Wi-Fi, then retry on both devices.") :
+      error instanceof Error ? error.message : "Pairing failed. Try again.";
+    stopSound(reason);
+  }
+}
+
+document.getElementById("soundSend")!.onclick = openSound;
+document.getElementById("soundReceive")!.onclick = openSound;
+soundStart.onclick = startSound;
+document.getElementById("soundCancel")!.onclick = () => stopSound();
+soundDialog.oncancel = event => { event.preventDefault(); stopSound(); };
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && soundAttempt && soundDialog.open) stopSound("Pairing stopped. Keep both screens open and try again.");
+});
+window.addEventListener("pagehide", () => { if (soundAttempt) stopSound(); });

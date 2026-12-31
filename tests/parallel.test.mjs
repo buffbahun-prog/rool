@@ -110,3 +110,14 @@ test("background recovery replaces the pool only after the pause snapshot", asyn
     assert.equal(peer.parallel.lanes.size,3);
     peer.stopParallel();
 });
+
+test("sound-paired transfers keep all parallel lanes free of external ICE servers",t=>{
+    const configs=[];
+    globalThis.RTCPeerConnection=class extends PC {
+        constructor(config){ super(); configs.push(config); }
+    };
+    t.after(()=>{globalThis.RTCPeerConnection=PC;});
+    const pool=new ParallelTransfer(new Channel(),true,()=>{},true);
+    t.after(()=>pool.stop());
+    assert.deepEqual(configs,Array.from({length:3},()=>({iceServers:[]})));
+});

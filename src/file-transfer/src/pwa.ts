@@ -1,11 +1,13 @@
 import { destination } from "./invitation";
-const lab = destination(new URLSearchParams(location.search)) === "Sound lab";
+const page = destination(new URLSearchParams(location.search));
 const ready = document.getElementById("ready")!;
 const install = document.getElementById("install")!;
 const notice = document.getElementById("offline")!;
 
 function updateConnection() {
-  notice.hidden = navigator.onLine || lab;
+  notice.hidden = navigator.onLine || page === "Sound lab";
+  if (page !== "Files") notice.textContent = "You’re offline. Reconnect to create or join a room.";
+  document.body.classList.toggle("noInternet",!navigator.onLine);
   const network = document.getElementById("network")!;
   network.textContent = navigator.onLine ? "Online" : "Offline";
   network.classList.toggle("disconnected", !navigator.onLine);

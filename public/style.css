@@ -516,3 +516,21 @@ section#soundLab { max-width: 100%; display: grid; grid-template-columns: 1.12fr
   .labIntro p { margin: 10px 0 14px; font-size: 1rem }
   .labTabs { margin-bottom: 12px }
 }
+
+/* Offline file pairing */
+.soundChoice { width: 100%; margin-top: 12px }
+.soundChoice span { display: block; color: var(--muted); font-size: .88rem; font-weight: 400 }
+#localCardFileUpload:not(.has-file) .soundChoice,
+.noInternet #localFileUploadNextBtn, .noInternet #scanQrCard > :is(label,#pinHelp,#code,#roomJoinBtn):not([data-busy=true]),
+.inSession #offline, .soundSession #privacyPopover details { display: none }
+.noInternet .soundChoice { background: var(--red); color: var(--ink); border-color: var(--red) }
+.noInternet .soundChoice span { color: inherit }
+#soundDialog { width: min(92%,460px); background: var(--panel); color: var(--paper); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 10px; padding: 24px }
+#soundDialog::backdrop { background: #08080ddd }
+#soundDialog h2 { margin-bottom: 14px; font-size: 2.4rem }
+#soundInstructions, #soundStatus { color: var(--paper); font-weight: 600 }
+#soundDialog .soundNote { font-size: .9rem }
+#soundCancel, #soundProgress { width: 100% }
+#soundSteps ol { display: flex; justify-content: space-between; padding: 0; list-style: none; color: var(--muted) }
+#soundSteps li[aria-current] { color: #73f2b4; font-weight: 700 }
+#soundProgress { accent-color: #73f2b4 }
