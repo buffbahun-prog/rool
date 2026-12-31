@@ -27,8 +27,8 @@ export function cueReceiver(play) {
             play(cue);
     };
 }
-export function soundtrack(button) {
-    const music = new Audio("/assets/rally.mp3");
+export function soundtrack(button, orbit) {
+    const music = new Audio(orbit ? "/assets/orbit-eclipse.mp3" : "/assets/rally.mp3");
     music.loop = true;
     music.volume = 0.32;
     let active = false;

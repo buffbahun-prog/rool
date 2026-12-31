@@ -82,6 +82,8 @@ Only normal file transfers use this scheduler. The original speed test retains i
 
 ## Orbit Rally
 
+The host plays **Eclipse** during countdown and play. Use **Music on** to mute the soundtrack.
+
 The laptop shows one globe. **Auto camera** frames each incoming return and settles before contact. Choose **Classic view** for the fixed camera, **High angle** or **Low angle** to see the poles, or drag the court to orbit manually. Select Auto camera to resume automatic framing. Reduced-motion users start in Classic view.
 
 The gold curve follows the sphere from the defending paddle to the target. Follow the movement arrow beside the globe using the same axes as the phone. Hold position when the target turns green. The pale dashed line shows ball flight, the shrinking ring shows time to contact and a ripple marks impact. A pale blue ring indicates an automatic bounce.
