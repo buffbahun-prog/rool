@@ -4,6 +4,7 @@ import { formatFileSize, formatTimeLeft, getFileCategory } from "./utils/convert
 import { PeerType, ViewPage } from "./types.js";
 import { SenderWS } from "../ws/sender-ws.js";
 import { RecieverWS } from "../ws/reciever-ws.js";
+import { createPeerConnection } from "./core/webrtc.js";
 import { PeerTransfer } from "./core/peer-transfer.js";
 const pauseToggleBtn = document.getElementById("pauseToggle");
 const peerPauseBar = document.getElementById("peerPauseBar");
@@ -942,7 +943,8 @@ async function startSound() {
     soundSetup.hidden = soundStart.hidden = true;
     document.getElementById("soundCancel").focus();
     try {
-        const pc = new RTCPeerConnection({ iceServers: [] });
+        const localOnly = !navigator.onLine || document.getElementById("pairLocalOnly").checked;
+        const pc = localOnly ? new RTCPeerConnection({ iceServers: [] }) : createPeerConnection();
         const peer = new PeerTransfer(peerType, sender ? fileHandles : [], undefined, undefined, pc);
         if (sender)
             senderWRTC = peer;
@@ -1009,12 +1011,14 @@ async function startSound() {
                 bindReceiver(peer);
             privacyPopover(value);
         });
-        const remote = await pairBySound(pc, sender, tone.checked, () => peer.initWRTC(), showSoundStatus, attempt.signal);
+        const remote = await pairBySound(peer, sender, tone.checked, showSoundStatus, attempt.signal, localOnly);
         if (attempt.signal.aborted || verifying)
             return;
         const routes = routesFor(remote, address);
         const names = remote.filter(r => r.candidate.includes(".local ")).length;
-        addresses = (remote.length - names) + " IP · " + names + " mDNS" + (address ? " · manual IP" : "");
+        const mapped = remote.filter(r => r.candidate.includes(" typ srflx")).length;
+        addresses = [localOnly ? "Local only" : "Standard", (remote.length - names - mapped) + " host IP",
+            names + " mDNS", mapped + " STUN"].join(" · ") + (address ? " · manual IP" : "");
         checking = true;
         const checks = document.getElementById("pairChecks");
         checks.textContent = "Build " + buildId;
@@ -1023,7 +1027,7 @@ async function startSound() {
         showSoundStatus(3, "Checking Wi-Fi access… Allow local network access if asked.");
         updateNetwork();
         watchdog = window.setTimeout(failed, 30000);
-        accepted = String(await connectRoutes(pc, routes));
+        accepted = String(await connectRoutes(peer, routes));
         updateNetwork();
     }
     catch (error) {
