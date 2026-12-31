@@ -485,3 +485,34 @@ body.orbitHost { max-width: none; padding: 0; background: #080a13 }
   .orbitHost .rallyNav { flex-wrap: wrap; gap: 8px }
   .orbitHost .scoreStrip h2 { display: none }
 }
+
+/* Sound Lab */
+#soundLink { padding: 10px 0; color: var(--paper); text-underline-offset: 5px; text-decoration-color: var(--red) }
+section#soundLab { max-width: 100%; display: grid; grid-template-columns: 1.12fr 1fr; gap: clamp(22px,5vw,70px); text-align: left; padding: clamp(24px,5vw,64px) 0 }
+.labIntro, .labPanel { min-width: 0 }
+.labIntro h1 { font-size: clamp(3rem,7.6vw,5.8rem); margin-left: .06em }
+.labIntro p { max-width: 36ch; margin: 16px 0 26px; font-size: 1.1rem }
+.scope { position: relative; background: repeating-linear-gradient(90deg,#ffffff0a 0 1px,transparent 1px 5%),repeating-linear-gradient(#ffffff0a 0 1px,transparent 1px 20%),#15151c; border: 1px solid var(--line); border-radius: 10px; overflow: hidden }
+.scope canvas { width: 100%; display: block; height: 170px }
+.scope span { position: absolute; top: 10px; left: 12px; font: bold .78rem monospace; text-transform: uppercase; letter-spacing: .08em }
+.scope #signalTime { right: 12px; left: auto }
+.labTabs { display: flex; background: var(--panel); border-radius: 10px; padding: 4px; margin-bottom: 20px }
+.labTabs button { flex: 1; border: none; color: var(--muted) }
+.labTabs [aria-pressed=true] { background: var(--paper); color: var(--ink) }
+.labPanel p { margin: 10px 0 }
+.labPanel b { color: var(--paper) }
+#labBytes { float: right; font-variant-numeric: tabular-nums }
+#labText { display: block; width: 100%; padding: 12px; margin: 6px 0 12px }
+.labCheck { display: flex; align-items: center; gap: 8px; cursor: pointer; min-height: 40px; color: var(--paper) }
+.labCheck input { width: 20px; height: 20px; accent-color: var(--red) }
+#labStatus { font-weight: 600; margin-top: 14px }
+#labResult { display: block; font-size: 1.45rem; background: #73f2b411; border-left: 3px solid #73f2b4; padding: 12px; margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere }
+#labAction { margin-top: 16px }
+#labHint, #bandHelp, #labStats { color: var(--muted); font-size: .92rem }
+#labStats { margin-top: 16px; border-top: 1px solid var(--line) }
+@media(max-width: 760px) {
+  section#soundLab { grid-template-columns: 1fr; gap: 16px; padding: 16px 0 }
+  .scope canvas { height: 94px }
+  .labIntro p { margin: 10px 0 14px; font-size: 1rem }
+  .labTabs { margin-bottom: 12px }
+}

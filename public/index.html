@@ -200,6 +200,44 @@
 
     </section>
 
+    <section id="soundLab" hidden aria-labelledby="soundTitle">
+      <div class="labIntro">
+        <h1 id="soundTitle">Sound lab<span>.</span></h1>
+        <p>Send a short message through sound. No internet or Wi-Fi needed.</p>
+        <div class="scope" aria-hidden="true">
+          <canvas id="soundWave" width="900" height="230"></canvas>
+          <span id="signalLabel">Mic off</span><span id="signalTime"></span>
+        </div>
+      </div>
+      <div class="labPanel">
+        <div class="labTabs" role="group" aria-label="This device">
+          <button id="labListen" aria-pressed="true">Listen</button>
+          <button id="labSend" aria-pressed="false">Send</button>
+        </div>
+        <div id="listenHelp">
+          <p>Start listening here. On the other device, open Sound Lab and choose <b>Send</b>.</p>
+          <p>Keep the devices about 20 cm apart.</p>
+        </div>
+        <div id="sendFields" hidden>
+          <label for="labText">Test message <small id="labBytes"></small></label>
+          <input type="text" id="labText" autocomplete="off" spellcheck="false" value="Hello Rool" aria-describedby="labBytes">
+          <label class="labCheck"><input type="checkbox" id="labAudible"> Use audible tones</label>
+          <p id="bandHelp">High frequencies may be audible. Use a moderate speaker volume.</p>
+        </div>
+        <div role="status" id="labStatus"></div>
+        <output hidden id="labResult" dir="auto"></output>
+        <button class="primary" id="labAction">Start listening</button>
+        <small id="labHint">Mic turns off after one message or 30 seconds. Audio stays on this device.</small>
+        <details id="labStats">
+          <summary>Test details</summary>
+          <p id="labReading">Run a test to see signal details.</p>
+          <p id="labLevels"></p>
+          <p id="labTotals"></p>
+          <p>Compare both modes at different distances. Try a quiet room first, then add background noise. This test sends text only. It doesn’t connect devices.</p>
+        </details>
+      </div>
+    </section>
+
     <section id="bench" class="hidden">
       <h2>Speed test</h2>
       <div id="setup">
@@ -296,6 +334,7 @@
       <button id="downloadBtn" class="primary">Save selected</button>
     </section>
     <footer>
+      <a id="soundLink" href="/?sound">Sound Lab</a>
       <a id="speedLink" href="/?benchmark">Speed test</a>
       <details id="help">
         <summary>Help</summary>

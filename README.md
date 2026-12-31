@@ -1,6 +1,6 @@
 # Rool
 
-Rool connects devices for **Files**, **Chat** and **Games**. Speed test and Help are in the footer.
+Rool connects devices for **Files**, **Chat** and **Games**. Sound Lab, Speed test and Help are in the footer.
 
 ## Files
 
@@ -21,6 +21,23 @@ Visit the app over HTTPS or localhost once and wait for **App available offline*
 After setup you can reopen the app, choose files and enter a room code offline. Keep the tab open to retain the selection. Creating or joining a room requires internet access to the existing Cloudflare Worker and Durable Object. Files travel over WebRTC. The service worker caches only app assets. The receiver uses browser-local storage for downloads.
 
 New links use `/?roomCode=ABCDE`. Cloudflare redirects old `/file-transfer/` links to the root and retains the query. Updates activate after all tabs running the previous version close.
+
+## Sound Lab
+
+Open **Sound Lab** in the footer or visit `/?sound` on both devices. Once both have cached this version, you can test in airplane mode. This experiment broadcasts short unencrypted text to nearby microphones. Avoid private information. Existing room setup and WebRTC signaling are unchanged.
+
+1. Place the devices about 20 cm apart. Use built-in speakers and moderate volume.
+2. On the receiver choose **Start listening**, grant microphone permission and wait for **Mic on**.
+3. On the sender choose **Send** and tap **Send sound**. Check the other screen for the exact text. The sender cannot confirm receipt.
+4. If nothing arrives, try **Use audible tones** at low volume. The receiver accepts either mode. Reverse roles to check both directions.
+
+Listening ends after one valid message, 30 seconds, Stop, switching modes or leaving the page. Audio is processed locally without saving recordings. Test messages have a 64-byte UTF-8 limit.
+
+### Comparing devices
+
+For consistent results, start a fresh page for each combination of device direction, tone mode, distance and noise level. Try ten listens with one send each. Let failed listens time out. Repeat at 20 cm, 50 cm and 1 m in quiet and noisy rooms. **Test details** shows in-memory counts, digital frequency band peaks, nominal signal duration and payload throughput. Success measures completed listening windows, excluding cancellations. It cannot count undetected individual sends. Peak readings depend on the microphone and processing.
+
+The bundled [ggwave 0.4.0](https://www.npmjs.com/package/ggwave/v/0.4.0) browser build in `public/assets/ggwave.js` includes WebAssembly and Reed–Solomon error correction. See `ggwave-LICENSE.txt`. The default high band is approximately 15–19.5 kHz and may be audible. The fallback is approximately 1.9–6.4 kHz. Rool validates the frame version and CRC32 before displaying plain text. Microphone access requires HTTPS or localhost and AudioWorklet support.
 
 ## Pause and recovery
 

@@ -1,9 +1,10 @@
-"use strict";
+import { destination } from "./invitation.js";
+const lab = destination(new URLSearchParams(location.search)) === "Sound lab";
 const ready = document.getElementById("ready");
 const install = document.getElementById("install");
 const notice = document.getElementById("offline");
 function updateConnection() {
-    notice.hidden = navigator.onLine;
+    notice.hidden = navigator.onLine || lab;
     const network = document.getElementById("network");
     network.textContent = navigator.onLine ? "Online" : "Offline";
     network.classList.toggle("disconnected", !navigator.onLine);
