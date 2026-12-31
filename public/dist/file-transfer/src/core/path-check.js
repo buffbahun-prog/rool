@@ -28,6 +28,7 @@ export function networkChecks() {
             incoming = Math.max(incoming, requests);
             pairs = Math.max(pairs, count);
         },
+        noPairs: () => sampled && !pairs,
         summary() {
             if (!sampled)
                 return "Waiting for network statistics…";
@@ -63,6 +64,7 @@ export function monitorPath(pc, display) {
     return {
         failure: checks.failure,
         summary: checks.summary,
+        noPairs: checks.noPairs,
         stop() {
             stopped = true;
             clearTimeout(timer);

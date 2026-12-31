@@ -35,9 +35,11 @@ test("pairing report retains only aggregate checks when routes disappear", () =>
   assert.doesNotMatch(checks.failure(), /No usable/);
   checks.sample(new Map());
   assert.match(checks.failure(), /No usable/);
+  assert.equal(checks.noPairs(),true);
   const pair = {type:"candidate-pair", requestsSent:3, address:"192.168.1.2"};
   checks.sample([pair, pair]);
   checks.sample([]);
+  assert.equal(checks.noPairs(),false);
   assert.match(checks.failure(), /No network checks/);
   assert.match(checks.summary(), /Pairs 2 · Checks sent 6/);
   assert.ok(!checks.summary().includes(pair.address));

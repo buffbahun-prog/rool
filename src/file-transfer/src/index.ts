@@ -1022,16 +1022,30 @@ async function startSound() {
     const peer = new PeerTransfer(peerType,sender ? fileHandles : [],undefined,undefined,pc);
     if (sender) senderWRTC = peer;
     else recieverWRTC = peer;
-    let monitor: ReturnType<typeof monitorPath> | undefined;
+    const checks = document.getElementById("pairChecks")!;
+    const started = performance.now();
+    const elapsed = () => ((performance.now()-started)/1000).toFixed(1)+"s";
+    const events: string[] = [];
+    const monitor = monitorPath(pc, summary => {
+      checks.textContent = "Build " + buildId + " · " + summary;
+    });
+    const record = (label: string) => {
+      if (events.length < 12) events.push(label+" "+elapsed());
+    };
+    pc.addEventListener("signalingstatechange", () => {
+      if (pc.signalingState==="stable") record(sender ? "Answer applied" : "Answer set");
+    }, {signal:attempt.signal});
     let watchdog = 0;
     let verifying = false;
     let checking = false;
     let reached = false;
     const updateNetwork = () => {
-      if (!checking || verifying || attempt.signal.aborted) return;
+      if (verifying || attempt.signal.aborted) return;
       const ice = pc.iceConnectionState;
       reached ||= ice === "connected" || ice === "completed" || pc.connectionState === "connected";
-      pairStats.textContent = [sender ? "Reply received" : "Reply played", "Complete SDP", "ICE " + ice, "WebRTC " + pc.connectionState,
+      if (!checking) return;
+      const milestones = events.join(" · ");
+      pairStats.textContent = [milestones, "Complete SDP", "ICE " + ice, "WebRTC " + pc.connectionState,
         "Data transport " + (pc.sctp?.state ?? "pending")].join(" · ");
       if (reached) showSoundStatus(3,"Wi-Fi connected. Checking the secure channel…");
     };
@@ -1040,7 +1054,8 @@ async function startSound() {
       updateNetwork();
       if (verifying) return stopSound("The link closed during confirmation. Start again on both devices.");
       if (reached) return stopSound("Wi-Fi connected, but the secure channel didn’t finish. Retry on both devices.");
-      stopSound(monitor?.failure() ?? "The connection closed. Start pairing again.");
+      const noPairs = monitor.noPairs();
+      stopSound(noPairs ? "The devices exchanged details but couldn’t confirm a network route. Try reversing who sends first." : monitor.failure());
     };
     // The receiver starts ICE before it plays the answer. Chrome can report
     // failure while the sender is still listening, then recover once the
@@ -1048,12 +1063,16 @@ async function startSound() {
     const checkFailure = () => {
       if (checking && !verifying && pc.connectionState === "failed" && (sender || reached)) failed();
     };
-    pc.addEventListener("iceconnectionstatechange", updateNetwork, {signal:attempt.signal});
+    pc.addEventListener("iceconnectionstatechange", () => {
+      if (!verifying) record("ICE "+pc.iceConnectionState);
+      updateNetwork();
+    }, {signal:attempt.signal});
     pc.addEventListener("connectionstatechange", () => {
+      if (!verifying && pc.connectionState === "failed") record("WebRTC failed");
       updateNetwork();
       checkFailure();
     }, {signal:attempt.signal});
-    attempt.signal.addEventListener("abort", () => { clearTimeout(watchdog); monitor?.stop(); });
+    attempt.signal.addEventListener("abort", () => { clearTimeout(watchdog); monitor.stop(); });
     peer.on("error", error => {
       if (attempt.signal.aborted) return;
       if (viewPage === ViewPage.FilesTransfer) popoverUI("error",error.message);
@@ -1063,7 +1082,7 @@ async function startSound() {
     peer.on("safetyCode", ({value}) => {
       if (attempt.signal.aborted || verifying) return;
       verifying = true;
-      monitor?.stop();
+      monitor.stop();
       clearTimeout(watchdog);
       clearInterval(progressTimer);
       soundDialog.close();
@@ -1071,14 +1090,13 @@ async function startSound() {
       else bindReceiver(peer);
       privacyPopover(value);
     });
-    await pairBySound(peer,sender,tone.checked,showSoundStatus,attempt.signal);
+    await pairBySound(peer,sender,tone.checked,showSoundStatus,attempt.signal,record);
     if (attempt.signal.aborted || verifying) return;
     checking = true;
-    const checks = document.getElementById("pairChecks")!;
-    checks.textContent = "Build " + buildId;
-    monitor = monitorPath(pc, summary => { checks.textContent = "Build " + buildId + " · " + summary; });
+    if (!sender) record("Reply played");
+    checks.textContent = "Build " + buildId + " · " + monitor.summary();
     pairReport.hidden = false;
-    showSoundStatus(3,"Checking Wi-Fi access… Allow local network access if asked.");
+    showSoundStatus(3,"Connecting devices…");
     updateNetwork();
     watchdog = window.setTimeout(failed,30000);
     checkFailure();
