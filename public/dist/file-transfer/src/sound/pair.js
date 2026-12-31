@@ -1,8 +1,8 @@
 import { loadModem, waveform } from "./codec.js";
-import { describe, reader } from "./description.js";
+import { describe, reader, routeSummary } from "./description.js";
 // The speaker and microphone take turns. The sender only accepts a reply
 // carrying this attempt's ID. The normal safety code authenticates the peer.
-export async function pairBySound(peer, sender, audible, status, signal, localOnly) {
+export async function pairBySound(peer, sender, audible, status, signal, localOnly, reportLocal) {
     const pc = peer.pairingConnection;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw new Error("Open Rool over HTTPS and allow microphone access.");
@@ -50,7 +50,7 @@ export async function pairBySound(peer, sender, audible, status, signal, localOn
         });
         // A stalled interface must not discard usable addresses from Wi-Fi.
         clearTimeout(timer);
-        const deadline = new Promise(resolve => { timer = window.setTimeout(resolve, localOnly ? 4000 : 10000); });
+        const deadline = new Promise(resolve => { timer = window.setTimeout(resolve, 10000); });
         await Promise.race([failure, ready, deadline]);
         clearTimeout(timer);
         pc.onicegatheringstatechange = null;
@@ -121,6 +121,9 @@ export async function pairBySound(peer, sender, audible, status, signal, localOn
             const gathered = pc.localDescription;
             const routes = (gathered.sdp ?? "").split(/\r?\n/).filter(l => l.startsWith("a=candidate:"));
             const frames = describe(initial ?? gathered, session, mode, [...candidates, ...routes], !localOnly);
+            if (localOnly)
+                reportLocal(routeSummary([...candidates, ...routes.map(l => l.slice(2))]) +
+                    (pc.iceGatheringState === "complete" ? "" : " (gathering timed out)"));
             for (const [index, frame] of frames.entries()) {
                 if (index)
                     await Promise.race([failure, new Promise(resolve => setTimeout(resolve, 400))]);

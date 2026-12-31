@@ -927,7 +927,7 @@ async function startSound() {
         soundStatus.textContent = "Sound pairing unavailable. Reload Rool while online and retry.";
         return;
     }
-    const [{ privateIPv4, routesFor, connectRoutes }, { pairBySound }] = modules;
+    const [{ privateIPv4, routesFor, connectRoutes, routeSummary }, { pairBySound }] = modules;
     const address = peerAddress.value.trim();
     if (address && !privateIPv4(address)) {
         addressHelp.open = true;
@@ -1011,14 +1011,18 @@ async function startSound() {
                 bindReceiver(peer);
             privacyPopover(value);
         });
-        const remote = await pairBySound(peer, sender, tone.checked, showSoundStatus, attempt.signal, localOnly);
+        let sentRoutes = "";
+        const remote = await pairBySound(peer, sender, tone.checked, showSoundStatus, attempt.signal, localOnly, summary => { sentRoutes = summary; });
         if (attempt.signal.aborted || verifying)
             return;
         const routes = routesFor(remote, address);
         const names = remote.filter(r => r.candidate.includes(".local ")).length;
         const mapped = remote.filter(r => r.candidate.includes(" typ srflx")).length;
-        addresses = [localOnly ? "Local only" : "Standard", (remote.length - names - mapped) + " host IP",
-            names + " mDNS", mapped + " STUN"].join(" · ") + (address ? " · manual IP" : "");
+        addresses = localOnly
+            ? "Local only · Sent " + sentRoutes + " · Received " + routeSummary(remote.map(r => r.candidate))
+            : ["Standard", (remote.length - names - mapped) + " host IP", names + " mDNS", mapped + " STUN"].join(" · ");
+        if (address)
+            addresses += " · manual IP";
         checking = true;
         const checks = document.getElementById("pairChecks");
         checks.textContent = "Build " + buildId;

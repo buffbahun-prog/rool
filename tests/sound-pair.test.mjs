@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-import {describe,reader,connectRoutes,routesFor} from "../public/dist/file-transfer/src/sound/description.js";
+import {describe,reader,connectRoutes,routesFor,routeSummary} from "../public/dist/file-transfer/src/sound/description.js";
 import {PeerTransfer} from "../public/dist/file-transfer/src/core/peer-transfer.js";
 import {waveform} from "../public/dist/file-transfer/src/sound/codec.js";
 
@@ -168,4 +168,27 @@ test("local-only receiver rejects a public-only answer and standard rejects inva
     assert.throws(()=>frames.map(reader("answer",34)),/shared local route/);
     for(const addr of ["127.0.0.1","::1","0.0.0.0","224.0.0.1","invalid.example"])
         assert.throws(()=>describe(fixture("offer",[addr]),34,false,[],true),/No usable/);
+});
+
+test("local sound combines event and SDP duplicates without merging protocols or ports",()=>{
+    const udp=host("192.168.1.17").slice(2);
+    const detailed=udp.replace("UDP","udp")+" ufrag o7+F network-id 3";
+    const tcp=udp.replace("UDP","tcp")+" tcptype passive";
+    const other=udp.replace("54321","54322");
+    const lines=[udp,detailed,tcp,other];
+    const frames=describe(fixture("offer",[]),17,false,lines);
+    assert.deepEqual(readDescription(frames,"offer").candidates.map(r=>r.candidate),[detailed,tcp,other]);
+    assert.equal(routeSummary(lines),"2 IPv4 UDP, 1 TCP");
+    const standard=describe(fixture("offer",[]),17,false,lines,true);
+    assert.equal(standard.map(reader("offer",17,undefined,true)).at(-1).candidates.length,4);
+    assert.equal(readDescription(standard,"offer").candidates.length,3);
+});
+
+test("local sound route counts omit addresses and prefer higher priorities",()=>{
+    const ip=host("fd00::1").slice(2);
+    const low=ip.replace("2122260223","99")+" network-id 3";
+    const lines=[low,ip,host(mdns).slice(2)];
+    assert.equal(routeSummary(lines),"1 IPv6 UDP, 1 mDNS UDP");
+    const frames=describe(fixture("answer",[]),17,false,lines);
+    assert.equal(readDescription(frames,"answer").candidates[0].candidate,ip);
 });

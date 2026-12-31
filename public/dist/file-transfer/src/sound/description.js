@@ -104,6 +104,38 @@ function validRoute(line, standard) {
         return false;
     }
 }
+// Chrome may report the same endpoint in SDP and ICE events with different
+// optional fields. Keep the highest priority, then the more detailed copy.
+function uniqueLocal(lines) {
+    const endpoints = new Map();
+    for (const line of lines) {
+        if (!validRoute(line, false))
+            continue;
+        const [, component, protocol, priority, address, port] = line.split(" ");
+        const tcp = line.match(/ tcptype (\w+)/i)?.[1] ?? "";
+        const key = [component, protocol, address, port, tcp].join(" ").toLowerCase();
+        const old = endpoints.get(key);
+        if (!old || +priority > old.priority || (+priority === old.priority && line.length > old.line.length))
+            endpoints.set(key, { line, priority: +priority });
+    }
+    return Array.from(endpoints.values(), v => v.line);
+}
+export function routeSummary(lines) {
+    const counts = { "IPv4 UDP": 0, "IPv6 UDP": 0, "mDNS UDP": 0, TCP: 0 };
+    for (const line of uniqueLocal(lines)) {
+        const parts = line.split(" ");
+        const address = parts[4];
+        if (parts[2].toLowerCase() === "tcp")
+            counts.TCP++;
+        else if (address.includes(":"))
+            counts["IPv6 UDP"]++;
+        else if (address.toLowerCase().endsWith(".local"))
+            counts["mDNS UDP"]++;
+        else
+            counts["IPv4 UDP"]++;
+    }
+    return Object.entries(counts).filter(([, n]) => n).map(([key, n]) => n + " " + key).join(", ") || "none";
+}
 function parse(text, type, standard) {
     const [header, ...routes] = text.split("\n\n");
     const sdp = header + "\r\n";
@@ -123,7 +155,7 @@ function parse(text, type, standard) {
         !(type === "offer" ? ["actpass"] : ["active", "passive"]).includes(one("a=setup:")) ||
         !routes.length || !routes.every(line => validRoute(line, true)))
         throw new Error(unsupported);
-    const candidates = routes.filter(line => validRoute(line, standard)).map(candidate => ({ candidate, sdpMid: mid, sdpMLineIndex: 0, usernameFragment: ufrag }));
+    const candidates = (standard ? routes : uniqueLocal(routes)).map(candidate => ({ candidate, sdpMid: mid, sdpMLineIndex: 0, usernameFragment: ufrag }));
     if (!candidates.length)
         throw new Error("No shared local route. Check Wi-Fi or turn off Local network only on both devices.");
     return { description: { type, sdp }, candidates };
@@ -132,9 +164,9 @@ export function describe(desc, session, audible, extra = [], standard = false) {
     if (desc.type !== "offer" && desc.type !== "answer")
         throw new Error(unsupported);
     const lines = (desc.sdp ?? "").trimEnd().split(/\r?\n/);
-    const routes = new Set([...lines.filter(l => l.startsWith("a=candidate:")), ...extra]
-        .map(l => l.replace(/^a=/, "")).filter(line => validRoute(line, standard)));
-    if (!routes.size)
+    const all = [...lines.filter(l => l.startsWith("a=candidate:")), ...extra].map(l => l.replace(/^a=/, ""));
+    const routes = standard ? [...new Set(all.filter(line => validRoute(line, true)))] : uniqueLocal(all);
+    if (!routes.length)
         throw new Error("No usable local address. Join the same private Wi-Fi and allow local network access, then retry.");
     // Defer checks until after the reply. Keep the SDP and trickled candidates separate.
     const sdp = lines.filter(l => !/^a=(candidate:|end-of-candidates)/.test(l)).join("\r\n") + "\r\n";
