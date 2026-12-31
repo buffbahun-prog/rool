@@ -1,13 +1,4 @@
-import { bytes, checksum } from "./codec.js";
-// One data channel, one ICE component, SHA-256 DTLS, UDP host candidates.
-// Send the variable fields only. Never pass arbitrary audio bytes through as SDP.
-const capacity = 140; // ggwave variable-length payload
-const uuid = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}\.local$/i;
-const hex = (b) => b.toString(16).padStart(2, "0");
-const octets = (s) => s.match(/[a-f\d]{2}/gi).map(x => parseInt(x, 16));
-const credential = /^[a-zA-Z0-9+/]+$/;
-const token = /^[\w.-]{1,16}$/;
-const bad = "This browser’s connection format isn’t supported by sound pairing.";
+import { checksum } from "./codec.js";
 function ipv4(address) {
     const parts = address.split(".");
     if (parts.length !== 4 || parts.some(p => !/^\d{1,3}$/.test(p) || +p > 255 || String(+p) !== p))
@@ -33,116 +24,142 @@ function local(address) {
     return privateIPv4(address) ||
         (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
 }
-function candidate(line) {
-    const [, component, transport, priority, address, port, typ, kind] = line.split(/\s+/);
-    if (component !== "1" || transport?.toLowerCase() !== "udp" || typ !== "typ" ||
-        kind !== "host" || !local(address) || !Number.isInteger(+port) || +port < 1 || +port > 65535)
-        return [];
-    const data = uuid.test(address) ? octets(address.slice(0, -6).replaceAll("-", "")) : Array.from(bytes(address));
-    // Do not let a link-local IPv6 or carrier interface crowd out Wi-Fi.
-    const rank = privateIPv4(address) ? 0 : address.endsWith(".local") ? 1 : 2;
-    return [{ rank, priority: Number(priority), data: [+port >> 8, +port & 255, uuid.test(address) ? 0 : data.length, ...data] }];
+// Wire version 3. Dictionary substitutions preserve the browser's line order,
+// optional attributes, ICE foundation, priority and extensions verbatim.
+const tokens = [
+    "v=0\r\no=- ", " IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\n", "a=group:BUNDLE ",
+    "a=extmap-allow-mixed\r\n", "a=msid-semantic: WMS\r\n", "m=application ",
+    " UDP/DTLS/SCTP webrtc-datachannel\r\n", "c=IN IP4 0.0.0.0\r\n",
+    "a=ice-options:trickle\r\n", "a=ice-ufrag:", "a=ice-pwd:", "a=fingerprint:sha-256 ",
+    "a=setup:actpass\r\n", "a=setup:active\r\n", "a=setup:passive\r\n", "a=mid:",
+    "a=sctp-port:5000\r\n", "a=max-message-size:262144\r\n", "candidate:", " 1 udp ",
+    " 1 UDP ", " typ host", " generation 0", " network-id ", " network-cost ", " ufrag ",
+    "192.168.", ".local", "\r\n"
+];
+const unsupported = "Unsupported connection details. Update Rool on both devices and retry.";
+const payloadSize = 127, maxParts = 8;
+const fp = /^(?:[0-9A-F]{2}:){31}[0-9A-F]{2}/;
+function encode(text) {
+    const out = [];
+    if (text.length > 16384 || /[^\r\n -~]/.test(text))
+        throw new Error(unsupported);
+    for (let i = 0; i < text.length;) {
+        const match = text[i + 2] === ":" && fp.exec(text.slice(i));
+        if (match) {
+            out.push(255, ...match[0].split(":").map(x => parseInt(x, 16)));
+            i += match[0].length;
+            continue;
+        }
+        const index = tokens.findIndex(t => text.startsWith(t, i));
+        if (index < 0)
+            out.push(text.charCodeAt(i++));
+        else {
+            out.push(128 + index);
+            i += tokens[index].length;
+        }
+    }
+    return Uint8Array.from(out);
+}
+function decode(data) {
+    let text = "";
+    for (let i = 0; i < data.length; i++) {
+        const b = data[i];
+        if (b === 255) {
+            if (i + 32 >= data.length)
+                throw new Error(unsupported);
+            text += Array.from(data.subarray(i + 1, i + 33), v => v.toString(16).padStart(2, "0")).join(":").toUpperCase();
+            i += 32;
+        }
+        else if (b >= 128 && tokens[b - 128])
+            text += tokens[b - 128];
+        else if (b === 10 || b === 13 || (b >= 32 && b <= 126))
+            text += String.fromCharCode(b);
+        else
+            throw new Error(unsupported);
+        if (text.length > 16384)
+            throw new Error(unsupported);
+    }
+    return text;
+}
+function validRoute(line) {
+    const match = /^candidate:[\w+/.-]+ 1 udp (\d{1,10}) (\S+) (\d{1,5}) typ host(?: [\w-]+ [\w+/.:-]+)*$/i.exec(line);
+    return match && +match[1] <= 0xffffffff && local(match[2]) && +match[3] > 0 && +match[3] <= 65535;
+}
+function parse(text, type) {
+    const [header, ...routes] = text.split("\n\n");
+    const sdp = header + "\r\n";
+    const lines = sdp.split("\r\n");
+    const one = (key) => {
+        const values = lines.filter(l => l.startsWith(key));
+        if (values.length !== 1)
+            throw new Error(unsupported);
+        return values[0].slice(key.length);
+    };
+    const mid = one("a=mid:"), ufrag = one("a=ice-ufrag:");
+    if (lines[0] !== "v=0" || lines.pop() !== "" ||
+        lines.some(l => !/^(?:v=0|o=[ -~]+|s=[ -~]+|t=0 0|c=IN IP[46] [\da-fA-F.:]+|m=application [ -~]+|a=(?:group|msid-semantic|ice-ufrag|ice-pwd|ice-options|fingerprint|setup|mid|sctp-port|max-message-size|tls-id|sctpmap):[ -~]+|a=extmap-allow-mixed)$/.test(l)) ||
+        !/^application \d+ UDP\/DTLS\/SCTP webrtc-datachannel$/i.test(one("m=")) ||
+        !/^[\w.-]{1,16}$/.test(mid) || !/^[\w+/]+$/.test(ufrag) || !/^[\w+/]+$/.test(one("a=ice-pwd:")) ||
+        !/^sha-256 (?:[a-f\d]{2}:){31}[a-f\d]{2}$/i.test(one("a=fingerprint:")) ||
+        !(type === "offer" ? ["actpass"] : ["active", "passive"]).includes(one("a=setup:")) ||
+        !routes.length || !routes.every(validRoute))
+        throw new Error(unsupported);
+    const candidates = routes.map(candidate => ({ candidate, sdpMid: mid, sdpMLineIndex: 0, usernameFragment: ufrag }));
+    return { description: { type, sdp }, candidates };
 }
 export function describe(desc, session, audible, extra = []) {
-    const lines = desc.sdp?.split(/\r?\n/) ?? [];
-    const field = (name) => lines.find(l => l.startsWith("a=" + name + ":"))?.slice(name.length + 3) ?? "";
-    const fingerprint = field("fingerprint");
-    const answer = desc.type === "answer";
-    const setup = field("setup");
-    const port = Number(field("sctp-port"));
-    const max = Number(field("max-message-size") || 65536);
-    const fields = [field("mid"), field("ice-ufrag"), field("ice-pwd")];
-    if (!/^sha-256 (?:[a-f\d]{2}:){31}[a-f\d]{2}$/i.test(fingerprint) ||
-        !lines.some(l => /^m=application \d+ UDP\/DTLS\/SCTP webrtc-datachannel$/i.test(l)) ||
-        !Number.isInteger(port) || port < 1 || port > 65535 || !Number.isInteger(max) || max < 0 || max > 0xffffffff ||
-        (answer ? !["active", "passive"].includes(setup) : setup !== "actpass") ||
-        !token.test(fields[0]) || !fields.slice(1).every(x => credential.test(x)))
-        throw new Error(bad);
-    const frame = new Uint8Array(capacity);
-    const view = new DataView(frame.buffer);
-    frame.set([82, 50, Number(answer) | Number(audible) << 1 | Number(setup === "passive") << 2]);
-    view.setUint32(3, session);
-    view.setUint16(7, port);
-    view.setUint32(9, max);
-    frame.set(octets(fingerprint.slice(8)), 13);
-    let offset = 45;
-    for (const value of fields) {
-        if (offset + 1 + value.length > capacity - 4)
-            throw new Error(bad);
-        frame[offset++] = value.length;
-        frame.set(bytes(value), offset);
-        offset += value.length;
-    }
-    const candidates = [...lines.filter(l => l.startsWith("a=candidate:")), ...extra]
-        .flatMap(candidate).sort((a, b) => a.rank - b.rank || b.priority - a.priority);
-    const seen = new Set();
-    for (const { data } of candidates) {
-        if (seen.has(data.join()) || offset + data.length > capacity - 4)
-            continue;
-        frame.set(data, offset);
-        offset += data.length;
-        seen.add(data.join());
-    }
-    if (!seen.size)
+    if (desc.type !== "offer" && desc.type !== "answer")
+        throw new Error(unsupported);
+    const lines = (desc.sdp ?? "").trimEnd().split(/\r?\n/);
+    const routes = new Set([...lines.filter(l => l.startsWith("a=candidate:")), ...extra]
+        .map(l => l.replace(/^a=/, "")).filter(validRoute));
+    if (!routes.size)
         throw new Error("No usable local address. Join the same private Wi-Fi and allow local network access, then retry.");
-    view.setUint32(offset, checksum(frame.subarray(0, offset)));
-    return frame.slice(0, offset + 4);
+    // Defer checks until after the reply. Keep the SDP and trickled candidates separate.
+    const sdp = lines.filter(l => !/^a=(candidate:|end-of-candidates)/.test(l)).join("\r\n") + "\r\n";
+    const text = [sdp.slice(0, -2), ...routes].join("\n\n");
+    parse(text, desc.type);
+    const body = encode(text);
+    const count = Math.ceil(body.length / payloadSize);
+    if (count > maxParts)
+        throw new Error("Too many network details for sound. Disconnect unused networks and retry.");
+    const flags = Number(desc.type === "answer") | Number(audible) << 1;
+    return Array.from({ length: count }, (_, index) => {
+        const chunk = body.subarray(index * payloadSize, (index + 1) * payloadSize);
+        const frame = new Uint8Array(13 + chunk.length);
+        frame.set([82, 51, flags, index, count]);
+        const view = new DataView(frame.buffer);
+        view.setUint32(5, session);
+        frame.set(chunk, 9);
+        view.setUint32(frame.length - 4, checksum(frame.subarray(0, -4)));
+        return frame;
+    });
 }
-export function readDescription(frame, expecting, session) {
-    const end = frame.length - 4;
-    if (frame.length > capacity || end < 48 || frame[0] !== 82 || frame[1] !== 50)
-        return;
-    const view = new DataView(frame.buffer, frame.byteOffset, frame.length);
-    const flags = frame[2], id = view.getUint32(3), port = view.getUint16(7);
-    const answer = expecting === "answer";
-    if (!port || flags > 7 || Boolean(flags & 1) !== answer || (!answer && flags & 4) ||
-        (session !== undefined && session !== id) || view.getUint32(end) !== checksum(frame.subarray(0, end)))
-        return;
-    const fingerprint = Array.from(frame.subarray(13, 45), hex).join(":").toUpperCase();
-    let offset = 45;
-    const string = () => {
-        const length = frame[offset++];
-        const start = offset;
-        offset += length;
-        return String.fromCharCode(...frame.subarray(start, offset));
+export function reader(type, session, progress) {
+    const parts = new Map();
+    let count = 0, mode = -1;
+    return (frame) => {
+        if (frame.length < 14 || frame.length > 140 || frame[0] !== 82 || frame[1] !== 51)
+            return;
+        const view = new DataView(frame.buffer, frame.byteOffset, frame.length);
+        const id = view.getUint32(5), flags = frame[2], index = frame[3], total = frame[4];
+        if (flags > 3 || Boolean(flags & 1) !== (type === "answer") || index >= total || total > maxParts ||
+            (index + 1 < total && frame.length !== 140) || (session !== undefined && id !== session) ||
+            (count && (count !== total || mode !== flags)) || parts.has(index) ||
+            view.getUint32(frame.length - 4) !== checksum(frame.subarray(0, -4)))
+            return;
+        session = id;
+        count = total;
+        mode = flags;
+        parts.set(index, frame.slice(9, -4));
+        progress?.(parts.size, count);
+        if (parts.size !== count)
+            return;
+        const body = new Uint8Array((total - 1) * payloadSize + parts.get(total - 1).length);
+        for (const [i, part] of parts)
+            body.set(part, i * payloadSize);
+        return { ...parse(decode(body), type), session: id, audible: Boolean(flags & 2) };
     };
-    const mid = string(), ufrag = string(), password = string();
-    if (!token.test(mid) || !credential.test(ufrag) || !credential.test(password))
-        return;
-    const candidates = [];
-    while (offset < end) {
-        if (offset + 3 > end)
-            return;
-        const udp = view.getUint16(offset);
-        offset += 2;
-        let address;
-        if (!frame[offset]) {
-            offset++;
-            const raw = Array.from(frame.subarray(offset, offset + 16), hex).join("");
-            offset += 16;
-            address = [raw.slice(0, 8), raw.slice(8, 12), raw.slice(12, 16), raw.slice(16, 20), raw.slice(20)].join("-") + ".local";
-        }
-        else
-            address = string();
-        if (!udp || !local(address) || offset > end)
-            return;
-        const i = candidates.length;
-        candidates.push({
-            candidate: `candidate:${i + 1} 1 udp ${2122260223 - i * 256} ${address} ${udp} typ host`,
-            sdpMid: mid, sdpMLineIndex: 0, usernameFragment: ufrag
-        });
-    }
-    if (!candidates.length)
-        return;
-    const setup = answer ? (flags & 4 ? "passive" : "active") : "actpass";
-    const sdp = [
-        "v=0", `o=- ${id} 2 IN IP4 127.0.0.1`, "s=-", "t=0 0", "a=group:BUNDLE " + mid,
-        "m=application 9 UDP/DTLS/SCTP webrtc-datachannel", "c=IN IP4 0.0.0.0",
-        "a=ice-ufrag:" + ufrag, "a=ice-pwd:" + password, "a=fingerprint:sha-256 " + fingerprint,
-        "a=setup:" + setup, "a=mid:" + mid, "a=sctp-port:" + port, "a=max-message-size:" + view.getUint32(9),
-        "a=ice-options:trickle", ""
-    ].join("\r\n");
-    return { description: { type: expecting, sdp }, candidates, session: id, audible: Boolean(flags & 2) };
 }
 // The optional address is entered on this device, never transmitted by sound.
 // Keep all original routes and only use ports advertised by the paired peer.

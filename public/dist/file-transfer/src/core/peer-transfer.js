@@ -325,7 +325,6 @@ export class PeerTransfer extends TypedEmitter {
     }
     async addRemoteCandidate(candidates) {
         const list = Array.isArray(candidates) ? candidates : [candidates];
-        const additions = [];
         for (const item of list) {
             let route;
             try {
@@ -340,22 +339,23 @@ export class PeerTransfer extends TypedEmitter {
                 continue;
             }
             if (this.pc.remoteDescription)
-                additions.push(this.applyCandidate(route));
+                await this.applyCandidate(route);
             else if (!this.pendingCandidates.some(c => c.candidate === route.candidate))
                 this.pendingCandidates.push(route);
         }
-        await Promise.all(additions);
     }
     async flushCandidates() {
-        await Promise.all(this.pendingCandidates.splice(0).map(c => this.applyCandidate(c)));
+        for (const route of this.pendingCandidates)
+            await this.applyCandidate(route);
+        this.pendingCandidates = [];
     }
     async setOffer(offerJson) {
         await this.pc.setRemoteDescription(JSON.parse(offerJson));
-        // Return the answer promptly even if a remote mDNS lookup is slow.
+        // Room signaling follows the original order. Apply queued ICE before answering.
+        await this.flushCandidates();
         const answer = await this.pc.createAnswer();
         await this.pc.setLocalDescription(answer);
         this.emit("answer", { value: JSON.stringify(this.pc.localDescription) });
-        await this.flushCandidates();
     }
     async setAnswer(answerJson) {
         await this.pc.setRemoteDescription(JSON.parse(answerJson));

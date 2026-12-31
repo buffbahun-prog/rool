@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-import {describe,readDescription,connectRoutes,routesFor} from "../public/dist/file-transfer/src/sound/description.js";
+import {describe,reader,connectRoutes,routesFor} from "../public/dist/file-transfer/src/sound/description.js";
 import {waveform} from "../public/dist/file-transfer/src/sound/codec.js";
 
 const fingerprint = Array.from({length:32},(_,i)=>i.toString(16).padStart(2,"0")).join(":").toUpperCase();
@@ -19,48 +19,61 @@ function fixture(type="offer",addresses=[mdns]) {
     ].join("\r\n")};
 }
 
-test("a data-only offer and answer each fit one acoustic burst with mDNS and IPv4 candidates",async()=>{
+function readDescription(frames,type,session) {
+    const read = reader(type,session);
+    return frames.map(read).at(-1);
+}
+
+test("browser SDP and full ICE lines survive multi-part ggwave playback in both bands",async()=>{
     const factory = vm.runInThisContext("(function(process){"+readFileSync("public/assets/ggwave.js","utf8")+"\nreturn ggwave_factory;})()");
     const modem = await factory({print() {}});
     modem.disableLog();
     for(const type of ["offer","answer"]) for(const audible of [false,true]) {
-        const source=fixture(type,[mdns,"192.168.1.23"]);
-        const frame=describe(source,0xfedcba98,audible);
-        assert.ok(frame.length<=140);
+        const source=fixture(type,[]);
+        source.sdp=source.sdp.replace("a=group:", "a=extmap-allow-mixed\r\na=msid-semantic: WMS\r\na=ice-options:trickle\r\na=group:");
+        const routes=[host(mdns),host("192.168.1.23").replace("candidate:1","candidate:37282386")+" ufrag o7+F network-id 3 network-cost 10"];
+        const frames=describe(source,0xfedcba98,audible,routes);
+        assert.ok(frames.length>1);
         const tx=modem.init(modem.getDefaultParameters()),rx=modem.init(modem.getDefaultParameters());
-        const samples=waveform(modem,tx,frame,audible);
+        const read=reader(type,0xfedcba98);
         const received=[];
-        for(let pos=0;pos<samples.byteLength;pos+=4096) {
-            const raw=modem.decode(rx,new Uint8Array(samples.buffer,pos,4096));
-            if(raw.length) received.push(readDescription(new Uint8Array(raw),type,0xfedcba98));
+        for (const frame of frames) {
+            assert.ok(frame.length<=140);
+            const samples=waveform(modem,tx,frame,audible);
+            const padded=new Float32Array(Math.ceil((samples.length+19200)/1024)*1024);
+            padded.set(samples);
+            for(let pos=0;pos<padded.byteLength;pos+=4096) {
+                const raw=modem.decode(rx,new Uint8Array(padded.buffer,pos,4096));
+                if(raw.length) received.push(read(new Uint8Array(raw)));
+            }
         }
-        assert.equal(received.length,1);
-        const {description,candidates,session,audible:mode}=received[0];
+        assert.equal(received.length,frames.length);
+        assert.ok(received.slice(0,-1).every(v=>!v));
+        const {description,candidates,session,audible:mode}=received.at(-1);
         assert.equal(mode,audible);
         assert.equal(session,0xfedcba98);
-        assert.equal(description.type,type);
-        for(const line of source.sdp.split("\r\n").filter(l=>l.startsWith("a=")&&!l.startsWith("a=candidate")))
-            assert.ok(description.sdp.split("\r\n").includes(line));
-        assert.doesNotMatch(description.sdp,/a=candidate:|a=end-of-candidates/);
-        assert.match(description.sdp,/a=ice-options:trickle/);
-        assert.ok(candidates[0].candidate.includes("192.168.1.23 54321 typ host"));
-        assert.ok(candidates[1].candidate.includes(mdns+" 54321 typ host"));
+        assert.deepEqual(description,source);
+        assert.deepEqual(candidates.map(c=>c.candidate),routes.map(r=>r.slice(2)));
         assert.ok(candidates.every(c=>c.usernameFragment==="o7+F" && c.sdpMid==="0" && c.sdpMLineIndex===0));
         modem.free(tx);
         modem.free(rx);
     }
 });
 
-test("ignore self echoes, replies from another attempt, truncation and damaged bytes",()=>{
-    const raw=describe(fixture("answer"),42,false);
+test("ignore echoes, mixed sessions, duplicate parts, truncation and damaged bytes",()=>{
+    const raw=describe(fixture("answer",[mdns,"192.168.1.23"]),42,false);
     assert.equal(readDescription(raw,"offer"),undefined);
     assert.equal(readDescription(raw,"answer",43),undefined);
-    for (const i of raw.keys()) {
-        const copy=raw.slice();
+    const read=reader("answer",42);
+    for (const frame of raw) for (const i of frame.keys()) {
+        const copy=frame.slice();
         copy[i]^=1;
-        assert.equal(readDescription(copy,"answer",42),undefined);
-        assert.equal(readDescription(raw.slice(0,i),"answer",42),undefined);
+        assert.equal(read(copy),undefined);
+        assert.equal(read(frame.slice(0,i)),undefined);
     }
+    assert.equal(read(raw.at(-1)),undefined);
+    assert.equal(read(raw.at(-1)),undefined);
+    assert.ok(raw.slice(0,-1).map(read).at(-1));
 });
 
 test("include only supported local UDP candidates, deduplicate trickle and fail clearly without a host",()=>{
@@ -73,14 +86,13 @@ test("include only supported local UDP candidates, deduplicate trickle and fail 
     assert.equal(candidates.length,1);
 });
 
-test("a private Wi-Fi candidate survives a crowded frame even with lower ICE priority",()=>{
+test("all supported local candidates survive a crowded message",()=>{
     const candidates = Array.from({length:5},(_,i)=>host(i+mdns.slice(1)));
     candidates.push(host("192.168.10.123").replace("2122260223","100"));
     const frame=describe(fixture("offer",[]),42,false,candidates);
-    assert.ok(frame.length<=140);
+    assert.ok(frame.length>1);
     const routes=readDescription(frame,"offer").candidates;
-    assert.match(routes[0].candidate,/192\.168\.10\.123/);
-    assert.ok(routes.length<6);
+    assert.deepEqual(routes.map(r=>r.candidate),candidates.map(r=>r.slice(2)));
 });
 
 test("an optional private address reuses only signaled ports and keeps the originals",()=>{
@@ -89,7 +101,7 @@ test("an optional private address reuses only signaled ports and keeps the origi
     const routes=routesFor(candidates,"192.168.0.2");
     assert.equal(routes.length,2);
     assert.match(routes[0].candidate,/\.local /);
-    assert.match(routes[1].candidate,/192\.168\.0\.2 54321 typ host$/);
+    assert.match(routes[1].candidate,/192\.168\.0\.2 54321 typ host generation 0$/);
     assert.equal(routes[1].usernameFragment,routes[0].usernameFragment);
     assert.equal(routesFor(routes,"192.168.0.2").length,2);
     for (const address of ["8.8.8.8","127.0.0.1","192.168.1.2 80","10.0.1.256","192.168.1.1\r\n"]) {
@@ -112,4 +124,22 @@ test("route checks require stable descriptions and tolerate one rejected candida
     assert.equal(await connectRoutes(pc,routes),1);
     assert.deepEqual(seen,routes);
     await assert.rejects(connectRoutes(pc,candidates),/rejected all/);
+});
+
+test("sound rejects oversized messages and unsupported media before playback",()=>{
+    const many=Array.from({length:70},(_,i)=>"192.168.2."+(i+1));
+    assert.throws(()=>describe(fixture("offer",many),1,false),/Too many/);
+    const source=fixture();
+    source.sdp+="m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
+    assert.throws(()=>describe(source,1,false),/Unsupported/);
+});
+
+test("a lost part cannot be filled by another pairing attempt",()=>{
+    const offer=fixture("offer",[mdns,"192.168.0.13"]);
+    const first=describe(offer,42,false), second=describe(offer,43,false);
+    const read=reader("offer");
+    assert.ok(first.length>1);
+    assert.equal(read(first[0]),undefined);
+    for(const frame of second) assert.equal(read(frame),undefined);
+    assert.equal(first.slice(1).map(read).at(-1).session,42);
 });

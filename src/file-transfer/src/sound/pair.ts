@@ -1,5 +1,5 @@
 import { loadModem, waveform } from "./codec";
-import { describe, readDescription } from "./description";
+import { describe, reader } from "./description";
 
 type Status = (step: number, message: string, seconds?: number) => void;
 
@@ -12,6 +12,7 @@ export async function pairBySound(pc: RTCPeerConnection, sender: boolean, audibl
     let ctx: AudioContext;
     try { ctx = new AudioContext({sampleRate:48000}); }
     catch { ctx = new AudioContext(); }
+    let initial: RTCSessionDescriptionInit | null = null;
     const candidates: string[] = [];
     const collect = (e: RTCPeerConnectionIceEvent) => {
         if (e.candidate) candidates.push(e.candidate.candidate);
@@ -76,13 +77,18 @@ export async function pairBySound(pc: RTCPeerConnection, sender: boolean, audibl
             const seconds = offer ? 60 : 24;
             status(offer ? 1 : 2,offer ? "Listening. Tap Start pairing on the sender." : "Listening for the reply…",seconds);
             timeout(seconds*1000,"No signal received. Move closer and retry on both devices. Try audible tones if needed.");
-            const packet = new Promise<NonNullable<ReturnType<typeof readDescription>>>(resolve => {
+            const read = reader(expected,session,(done,total)=>{
+                if (done===total) return;
+                status(offer ? 1 : 2, "Receiving part "+(done+1)+" of "+total+"…");
+                timeout(18000,"Part of the signal was missed. Move closer and restart both devices.");
+            });
+            const packet = new Promise<NonNullable<ReturnType<typeof read>>>(resolve => {
                 processor.port.onmessage = ({data}: MessageEvent<Float32Array>) => {
                     if (stopped) return;
                     try {
                         const raw = modem.decode(id,new Uint8Array(data.buffer));
                         if (!raw.length) return;
-                        const decoded = readDescription(new Uint8Array(raw),expected,session);
+                        const decoded = read(new Uint8Array(raw));
                         if (!decoded) return;
                         processor.port.onmessage = null;
                         resolve(decoded);
@@ -94,22 +100,29 @@ export async function pairBySound(pc: RTCPeerConnection, sender: boolean, audibl
 
         async function play(session: number, mode: boolean) {
             await gather();
-            const frame = describe(pc.localDescription!,session,mode,candidates);
-            const samples = waveform(modem,id,frame,mode);
-            const buffer = ctx.createBuffer(1,samples.length,48000);
-            buffer.getChannelData(0).set(samples);
-            const source = ctx.createBufferSource();
-            source.buffer = buffer;
-            source.connect(ctx.destination);
-            status(sender ? 1 : 2,sender ? "Sending pairing signal…" : "Signal received. Replying…",buffer.duration);
-            timeout(15000,"Playback interrupted. Check your speaker and retry.");
-            const done = new Promise<void>(resolve => { source.onended = () => resolve(); });
-            source.start();
-            await Promise.race([failure,done]);
+            const gathered = pc.localDescription!;
+            const routes = (gathered.sdp ?? "").split(/\r?\n/).filter(l=>l.startsWith("a=candidate:"));
+            const frames = describe(initial ?? gathered,session,mode,[...routes,...candidates]);
+            for (const [index,frame] of frames.entries()) {
+                if (index) await Promise.race([failure,new Promise(resolve=>setTimeout(resolve,400))]);
+                const samples = waveform(modem,id,frame,mode);
+                const buffer = ctx.createBuffer(1,samples.length,48000);
+                buffer.getChannelData(0).set(samples);
+                const source = ctx.createBufferSource();
+                source.buffer = buffer;
+                source.connect(ctx.destination);
+                const part = frames.length>1 ? " "+(index+1)+" of "+frames.length : "";
+                status(sender ? 1 : 2,(sender ? "Sending pairing signal" : "Signal received. Replying")+part+"…",buffer.duration);
+                timeout(15000,"Playback interrupted. Check your speaker and retry.");
+                const done = new Promise<void>(resolve => { source.onended = () => resolve(); });
+                source.start();
+                await Promise.race([failure,done]);
+            }
         }
 
         if (sender) {
             const session = crypto.getRandomValues(new Uint32Array(1))[0];
+            initial = pc.localDescription;
             await play(session,audible);
             const answer = await listen("answer",session);
             await Promise.race([failure,pc.setRemoteDescription(answer.description)]);
@@ -120,6 +133,7 @@ export async function pairBySound(pc: RTCPeerConnection, sender: boolean, audibl
             timeout(10000,"Couldn’t prepare a reply. Try again on both devices.");
             await Promise.race([failure,pc.setRemoteDescription(offer.description)]);
             const reply = await Promise.race([failure,pc.createAnswer()]);
+            initial = reply;
             await Promise.race([failure,pc.setLocalDescription(reply)]);
             // Leave time for the sender's speaker to drain before replying.
             await Promise.race([failure,new Promise(resolve=>setTimeout(resolve,650))]);

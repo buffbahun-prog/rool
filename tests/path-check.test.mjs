@@ -24,7 +24,7 @@ for (const method of ["setOffer", "setAnswer"]) {
     assert.deepEqual(events, []);
     await peer[method]("{}");
     await peer.addRemoteCandidate([route("invalid"), route("later")]);
-    assert.deepEqual(events, [...(method === "setOffer" ? ["answer"] : []), "invalid", "lan", "invalid", "later"]);
+    assert.deepEqual(events, ["invalid", "lan", ...(method === "setOffer" ? ["answer"] : []), "invalid", "later"]);
     assert.equal(peer.rejectedCandidates, 4);
     assert.equal(peer.pendingCandidates.length, 0);
   });
