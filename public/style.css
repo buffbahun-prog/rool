@@ -534,3 +534,8 @@ section#soundLab { max-width: 100%; display: grid; grid-template-columns: 1.12fr
 #soundSteps ol { display: flex; justify-content: space-between; padding: 0; list-style: none; color: var(--muted) }
 #soundSteps li[aria-current] { color: #73f2b4; font-weight: 700 }
 #soundProgress { accent-color: #73f2b4 }
+#soundDiagnostics { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px }
+#soundDiagnostics div { display: flex; gap: 8px }
+#soundDiagnostics button { flex: 1; min-height: 44px }
+#soundDiagnostics summary { cursor: pointer; padding: 10px 0 }
+#soundLog { width: 100%; height: 150px; box-sizing: border-box; background: var(--panel); color: var(--paper); font: 13px monospace }

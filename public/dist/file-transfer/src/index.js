@@ -852,6 +852,50 @@ const soundStatus = document.getElementById("soundStatus");
 const soundProgress = document.getElementById("soundProgress");
 const tone = document.getElementById("pairAudible");
 let soundAttempt;
+let soundReport;
+const diagnostics = document.getElementById("soundDiagnostics");
+const logDetails = document.getElementById("soundDetails");
+const logText = document.getElementById("soundLog");
+const feedback = document.getElementById("soundFeedback");
+function resetReport(report) {
+    soundReport = report;
+    diagnostics.hidden = !report;
+    logDetails.open = false;
+    logText.value = feedback.textContent = "";
+}
+logDetails.ontoggle = () => {
+    if (logDetails.open)
+        logText.value = soundReport?.text() ?? "";
+};
+document.getElementById("soundCopy").onclick = async () => {
+    const report = soundReport;
+    if (!report)
+        return;
+    const text = report.text();
+    try {
+        await navigator.clipboard.writeText(text);
+        if (report === soundReport)
+            feedback.textContent = "Log copied";
+    }
+    catch {
+        if (report !== soundReport)
+            return;
+        feedback.textContent = "Select and copy the log below.";
+        logDetails.open = true;
+        logText.value = text;
+        logText.focus();
+        logText.select();
+    }
+};
+document.getElementById("soundSave").onclick = () => {
+    if (!soundReport)
+        return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([soundReport.text()], { type: "text/plain" }));
+    link.download = "rool-" + (soundReport.sender ? "sender" : "receiver") + "-" + Date.now() + ".txt";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+};
 let progressTimer = 0;
 function showSoundStatus(step, text, seconds) {
     clearInterval(progressTimer);
@@ -892,6 +936,13 @@ function stopSound(reason = "") {
     if (viewPage === ViewPage.FilesTransfer)
         return;
     clearInterval(progressTimer);
+    soundReport?.stop(reason ? "Pairing failed" : "Cancelled");
+    if (!reason)
+        resetReport();
+    else if (soundReport) {
+        logText.value = soundReport.text();
+        feedback.textContent = "";
+    }
     soundAttempt?.abort();
     soundAttempt = undefined;
     (senderWRTC ?? recieverWRTC)?.cancelLocalPairing();
@@ -917,9 +968,11 @@ async function startSound() {
         soundStatus.textContent = "Sound pairing unavailable. Reload Rool while online and retry.";
         return;
     }
-    const { pairBySound } = modules;
+    const { pairBySound, SoundReport } = modules;
     const attempt = soundAttempt = new AbortController();
     const sender = peerType === PeerType.Sender;
+    const report = new SoundReport(buildId, sender);
+    resetReport(report);
     document.body.classList.add("soundSession");
     soundSteps.hidden = false;
     soundSetup.hidden = soundStart.hidden = true;
@@ -936,6 +989,7 @@ async function startSound() {
         peer.on("error", error => {
             if (attempt.signal.aborted)
                 return;
+            report.error("Peer", error);
             if (viewPage === ViewPage.FilesTransfer)
                 popoverUI("error", error.message);
             else
@@ -944,6 +998,7 @@ async function startSound() {
         peer.on("safetyCode", ({ value }) => {
             if (attempt.signal.aborted || verifying)
                 return;
+            report.stop("Safety code ready");
             verifying = true;
             clearTimeout(watchdog);
             clearInterval(progressTimer);
@@ -957,15 +1012,20 @@ async function startSound() {
         return peer;
     };
     try {
-        await pairBySound(createPeer, sender, tone.checked, showSoundStatus, attempt.signal);
+        await pairBySound(createPeer, sender, tone.checked, showSoundStatus, attempt.signal, report);
         if (attempt.signal.aborted || verifying)
             return;
         showSoundStatus(3, "Connecting devices…");
-        watchdog = window.setTimeout(() => stopSound("Couldn’t connect. Check both devices are on the same Wi-Fi and try again."), 30000);
+        report.line("Sound exchange finished. Waiting for safety code");
+        watchdog = window.setTimeout(() => {
+            report.line("Safety code timeout");
+            stopSound("Couldn’t connect. Check both devices are on the same Wi-Fi and try again.");
+        }, 30000);
     }
     catch (error) {
         if (attempt.signal.aborted || viewPage === ViewPage.FilesTransfer)
             return;
+        report.error("Pairing", error);
         const reason = error instanceof DOMException ?
             (error.name === "NotAllowedError" ? "Allow microphone access in site settings and retry." :
                 "Couldn’t pair. Check your microphone and Wi-Fi, then retry on both devices.") :
@@ -979,8 +1039,10 @@ soundStart.onclick = startSound;
 document.getElementById("soundCancel").onclick = () => stopSound();
 soundDialog.oncancel = event => { event.preventDefault(); stopSound(); };
 document.addEventListener("visibilitychange", () => {
-    if (document.hidden && soundAttempt && soundDialog.open)
+    if (document.hidden && soundAttempt && soundDialog.open) {
+        soundReport?.line("Page hidden");
         stopSound("Pairing stopped. Keep both screens open and try again.");
+    }
 });
 window.addEventListener("pagehide", () => { if (soundAttempt)
     stopSound(); });

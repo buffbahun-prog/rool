@@ -42,6 +42,8 @@ Update both devices before pairing. Version 5 uses non-trickle ICE. Each browser
 
 Both directions use the fastest tone preset. Each description is compressed losslessly into up to 16 numbered sound frames with checksums and error correction. Incomplete or oversized descriptions fail instead of sending partial information. Both devices need a direct network route. If checks go unanswered on both ends, try a phone hotspot. If the link drops, restart pairing.
 
+If pairing fails, use **Copy log** or **Save .txt** on each device before retrying. Compare the attempt IDs, offer and answer endpoints, timestamps and per-route counters. Logs include IP addresses and ports. Keep them private. Rool keeps the report in memory and never uploads it. No raw SDP, microphone samples, credentials, safety codes or file details are included.
+
 ## Sound Lab
 
 Open **Sound Lab** in the footer or visit `/?sound` on both devices. Once both have cached this version, you can test in airplane mode. This experiment broadcasts short unencrypted text to nearby microphones. Avoid private information. Existing room setup and WebRTC signaling are unchanged.
