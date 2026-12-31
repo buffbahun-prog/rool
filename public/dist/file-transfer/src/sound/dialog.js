@@ -21,9 +21,9 @@ export function openPairing(sender, files, bind, notify) {
     let peer;
     let timer = 0, animation = 0;
     el("Role").textContent = sender ? "Sending · " + files.length + (files.length === 1 ? " file" : " files") : "Receiving files";
-    el("Guide").textContent = sender ?
-        "On the other device, choose Receive files → Pair by sound → Start listening. Then start here." :
-        "Start listening here first. On the sender, choose Send files → Pair by sound → Send signal.";
+    el("Guide").textContent = "Start on either device. " + (sender ?
+        "On the other one, open Receive files → Pair by sound." :
+        "On the other one, select files and choose Pair by sound.");
     el("Tone").hidden = !sender;
     audible.checked = false;
     function clean() {
@@ -43,7 +43,7 @@ export function openPairing(sender, files, bind, notify) {
         status.textContent = reason;
         cancel.textContent = "Cancel";
         action.hidden = false;
-        action.textContent = reason ? "Try again" : sender ? "Send signal" : "Start listening";
+        action.textContent = reason ? "Try again" : "Start pairing";
         action.onclick = start;
         if (dialog.open)
             action.focus();
@@ -63,7 +63,7 @@ export function openPairing(sender, files, bind, notify) {
         clearInterval(animation);
         status.textContent = text;
         el("Activity").querySelectorAll("li").forEach((item, i) => {
-            if (i === n - 1)
+            if (i === n)
                 item.setAttribute("aria-current", "step");
             else
                 item.removeAttribute("aria-current");
@@ -90,7 +90,7 @@ export function openPairing(sender, files, bind, notify) {
         device.classList.remove("found");
         name.textContent = sender ? "Nearby receiver" : "Nearby sender";
         state.textContent = "Starting microphone…";
-        el("Title").textContent = sender ? "Sending signal" : "Listening nearby";
+        el("Title").textContent = "Finding device";
         el("Activity").hidden = false;
         cancel.focus();
         function createPeer(pc) {
@@ -153,14 +153,16 @@ export function openPairing(sender, files, bind, notify) {
                 if (signal.aborted || verifying)
                     return;
                 if (!device.classList.contains("found")) {
-                    if (!sender)
-                        state.textContent = "Looking for a signal…";
+                    if (n === 0)
+                        state.textContent = sender ? "Searching for a receiver…" : "Listening for a sender…";
+                    else if (!sender)
+                        state.textContent = "Sender nearby";
+                    else if (n === 1)
+                        state.textContent = "Receiver ready";
                     else if (n === 2)
                         state.textContent = "Invitation sent";
-                    else if (self.hidden)
-                        state.textContent = "Preparing an invitation…";
-                    if (n === 2)
-                        el("Title").textContent = "Listening nearby";
+                    if (n === 1)
+                        el("Title").textContent = "Pairing nearby";
                 }
                 step(n, text, seconds);
             }, signal, (local, alias) => {
@@ -170,7 +172,7 @@ export function openPairing(sender, files, bind, notify) {
                     self.hidden = false;
                     self.textContent = "Your pairing name · " + alias;
                     if (sender)
-                        state.textContent = "Sending invitation…";
+                        state.textContent = "Receiver ready";
                 }
                 else {
                     device.classList.add("found");

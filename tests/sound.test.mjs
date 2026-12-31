@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
 import {waveform} from "../public/dist/file-transfer/src/sound/codec.js";
+import {beacon, readBeacon} from "../public/dist/file-transfer/src/sound/readiness.js";
 import {frames, reader, limit} from "../public/dist/file-transfer/src/sound/packet.js";
 
 const file = size => ({name:"नमस्ते.bin",data:Uint8Array.from({length:size},(_,i)=>i*43)});
@@ -74,4 +75,46 @@ test("both bands deliver UTF-8 and multipart binary through the WASM modem with 
     }
     modem.free(tx);
     modem.free(rx);
+});
+
+test("discovery rejects damaged or truncated invitations and replies", () => {
+    for (const ready of [false,true]) {
+        const frame = beacon(0xf0123456,true,ready);
+        assert.equal(readBeacon(frame.subarray(0,10)),undefined);
+        for (const i of frame.keys()) {
+            const damaged = frame.slice();
+            damaged[i] ^= 1;
+            assert.equal(readBeacon(damaged),undefined);
+        }
+    }
+});
+
+test("two modems exchange invitations and repeated replies on either band", async () => {
+    const factory = vm.runInThisContext("(function(process){"+readFileSync("public/assets/ggwave.js","utf8")+"\nreturn ggwave_factory;})()");
+    const modem = await factory({print() {}});
+    modem.disableLog();
+    const sender = modem.init(modem.getDefaultParameters());
+    const other = await factory({print() {}});
+    other.disableLog();
+    const receiver = other.init(other.getDefaultParameters());
+    const session = 0xfe123456;
+    for (const audible of [false,true]) for (const ready of [false,true,false,true]) {
+        const signal = waveform(ready ? other : modem,ready ? receiver : sender,beacon(session,audible,ready),audible);
+        const listener = ready ? modem : other;
+        let seed = 17;
+        const samples = new Float32Array(signal.length+19456);
+        samples.set(signal,2315);
+        for (let i=0;i<samples.length;i++) {
+            seed = (Math.imul(seed,1664525)+1013904223)>>>0;
+            samples[i] += .01*(seed/4294967296-.5);
+        }
+        const received = [];
+        for (let pos=0;pos<samples.byteLength;pos+=4096) {
+            const raw = listener.decode(ready ? sender : receiver,new Uint8Array(samples.buffer,pos,4096));
+            if (raw.length) received.push(readBeacon(new Uint8Array(raw)));
+        }
+        assert.deepEqual(received,[{session,audible,ready}]);
+    }
+    modem.free(sender);
+    other.free(receiver);
 });
