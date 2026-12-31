@@ -3,6 +3,8 @@ export function destination(params) {
         return "Games";
     if (params.has("clipboard"))
         return "Chat";
+    if (params.has("sound"))
+        return "Sound lab";
     return params.has("benchmark") ? "Speed test" : "Files";
 }
 export function parseInvitation(text, current, origin) {
@@ -14,7 +16,7 @@ export function parseInvitation(text, current, origin) {
                 return {};
             const target = destination(link.searchParams);
             code = link.searchParams.get(target === "Games" ? "pad" : "roomCode") ?? "";
-            if (target === "Speed test" || !/^[a-z0-9]{5}$/i.test(code))
+            if (target === "Speed test" || target === "Sound lab" || !/^[a-z0-9]{5}$/i.test(code))
                 return {};
             if (current !== target)
                 return { target };

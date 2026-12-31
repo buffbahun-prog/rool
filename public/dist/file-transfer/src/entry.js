@@ -4,6 +4,8 @@ const current = destination(new URLSearchParams(location.search));
 const el = (id) => document.getElementById(id);
 if (current === "Speed test")
     el("speedLink").hidden = true;
+else if (current === "Sound lab")
+    el("soundLink").hidden = true;
 else
     el("nav" + current).setAttribute("aria-current", "page");
 for (const field of document.querySelectorAll("input.pin")) {
@@ -24,7 +26,11 @@ for (const field of document.querySelectorAll("input.pin")) {
 }
 if (current !== "Files")
     el("transferLanding").hidden = true;
-if (current === "Games") {
+if (current === "Sound lab") {
+    el("soundLab").hidden = false;
+    await import("./sound/index.js");
+}
+else if (current === "Games") {
     el("rally").classList.remove("hidden");
     await import("./game/index.js");
 }

@@ -55,7 +55,7 @@ test("offline install contains the complete app, including icons and worker modu
   const manifest = JSON.parse(readFileSync("public/manifest.webmanifest", "utf8"));
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.start_url, "/");
-  for (const path of ["/", "/style.css", "/manifest.webmanifest", ...manifest.icons.map(icon => icon.src)]) {
+  for (const path of ["/", "/style.css", "/manifest.webmanifest", "/assets/ggwave.js", "/assets/sound-input.js", ...manifest.icons.map(icon => icon.src)]) {
     assert.ok(paths.includes(path), path);
   }
   for (const path of readdirSync("public/dist", {recursive: true})) {
@@ -65,7 +65,7 @@ test("offline install contains the complete app, including icons and worker modu
 
 test("room links resolve to the cached root without caching the room code", async () => {
   const {dispatch} = worker();
-  for (const path of ["/", "/?roomCode=AB23C", "/file-transfer/?roomCode=AB23C", "/?games", "/?rally&pad=AB23C", "/?clipboard&roomCode=AB23C", "/?benchmark"]) {
+  for (const path of ["/", "/?roomCode=AB23C", "/file-transfer/?roomCode=AB23C", "/?games", "/?sound", "/?rally&pad=AB23C", "/?clipboard&roomCode=AB23C", "/?benchmark"]) {
     assert.equal(await dispatch("fetch", {url: origin + path, method: "GET", mode: "navigate"}), "/");
   }
 });
