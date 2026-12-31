@@ -14,7 +14,7 @@ function circle(c: Context, x: number, y: number, r: number, ink: string, fill =
     else { c.strokeStyle = ink; c.stroke(); }
 }
 
-function ring(n: Vec, angle: number, project: Project, c: Context) {
+export function ring(n: Vec, angle: number, project: Project, c: Context) {
     const u = unit(cross(n, Math.abs(n[1]) > .9 ? [1,0,0] : [0,1,0]));
     const v = cross(n,u);
     const center = scale(n, Math.cos(angle)), r = Math.sin(angle);
