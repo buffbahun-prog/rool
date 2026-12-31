@@ -300,10 +300,16 @@
       <ul id="localFileList"></ul>
       <button id="localFileUploadNextBtn" class="primary">Create link and code</button>
       <button class="soundChoice" id="soundSend">Pair by sound <span>Same Wi-Fi · No internet needed</span></button>
+      <details id="connectionTest">
+        <summary>Connection test</summary>
+        <p>Use a regular file code without a STUN server. Keep both devices online and on the same Wi-Fi. The receiver joins as usual.</p>
+        <button id="testRoom">Test without STUN</button>
+      </details>
     </section>
 
     <section id="qrExchangeCard" class="hidden">
       <button id="qrExchangeBackBtn" class="back">← Back</button>
+      <p id="testStatus" role="status" hidden></p>
       <div id="showQrCard" class="hidden">
         <h2>Share files</h2>
         <p>On the other device, open the link or enter this code in Receive files.</p>
@@ -381,6 +387,7 @@
   </dialog>
   <div id="privacyPopover" popover="manual" role="dialog" aria-labelledby="verify">
     <h2 id="verify">Compare codes</h2>
+    <p id="testSuccess" hidden>Connected without a STUN server. The connection test passed.</p>
     <p>Continue only if both devices show this safety code.</p>
     <output id="safetyNum"></output>
     <details><summary>More options</summary>

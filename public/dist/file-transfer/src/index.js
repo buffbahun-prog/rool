@@ -1,3 +1,4 @@
+import { disableRoomStun, isRoomTest, markRoomTest } from "./core/room-test.js";
 import { buildId } from "./pwa.js";
 import { monitorPath } from "./core/path-check.js";
 import { formatFileSize, formatTimeLeft, getFileCategory } from "./utils/convert.js";
@@ -128,17 +129,27 @@ function updateLocalFileView() {
     }
 }
 const localFileUploadNextBtn = document.getElementById("localFileUploadNextBtn");
-localFileUploadNextBtn.addEventListener("click", (e) => {
-    e.stopPropagation();
+const testStatus = document.getElementById("testStatus");
+let testingRoom = false;
+function enableRoomTest(peer) {
+    testStatus.hidden = false;
+    testingRoom = disableRoomStun(peer.pairingConnection);
+    testStatus.textContent = testingRoom ? "Connection test · STUN server off" :
+        "Test unavailable. Update Rool on both devices and try again.";
+    return testingRoom;
+}
+localFileUploadNextBtn.addEventListener("click", () => startRoom(false));
+document.getElementById("testRoom").onclick = () => startRoom(true);
+function startRoom(test) {
     if (!fileHandles.length || !navigator.onLine || senderWS)
         return;
     viewPage = ViewPage.CreateRoom;
     qrExchangeBackBtn.textContent = "Cancel";
     updatePageUI();
-    void createRoom().catch(() => {
+    void createRoom(test).catch(() => {
         infoBarText.textContent = "Could not connect. Cancel and try again.";
     });
-});
+}
 const qrExchangeBackBtn = document.getElementById("qrExchangeBackBtn");
 const createRoomView = document.getElementById("showQrCard");
 const joinRoomView = document.getElementById("scanQrCard");
@@ -276,6 +287,10 @@ function watchRoom(peer, status) {
         pc.removeEventListener("connectionstatechange", changed);
         peer.off("safetyCode", verified);
         if (reason) {
+            if (testingRoom) {
+                testStatus.textContent = "Connection test · Couldn’t connect without a STUN server";
+                report.setAttribute("open", "");
+            }
             render(monitor.summary());
             status.textContent = reason;
         }
@@ -293,7 +308,7 @@ function watchRoom(peer, status) {
     pc.addEventListener("connectionstatechange", changed);
     return () => finish("Couldn’t read the connection details. Open the latest Rool on both devices and create a new code.");
 }
-async function createRoom() {
+async function createRoom(test) {
     if (infoBarText)
         infoBarText.textContent = "Creating link…";
     if (infoBar)
@@ -305,6 +320,8 @@ async function createRoom() {
             status.textContent = "Room unavailable. Check your connection and cancel to try again.";
     });
     senderWRTC = new PeerTransfer(PeerType.Sender, fileHandles);
+    if (test && !enableRoomTest(senderWRTC))
+        return;
     senderWRTC.on("error", (error) => popoverUI("error", error.message));
     senderWS.on("roomCreate", (payload) => {
         const code = payload.code;
@@ -329,6 +346,14 @@ async function createRoom() {
     senderWS.on("answer", (payload) => {
         if (!senderWRTC)
             return;
+        if (testingRoom) {
+            if (!isRoomTest(payload.value)) {
+                testStatus.textContent = "Test inconclusive. Update the receiver and create a new code.";
+                infoBarText.textContent = "The receiver didn’t confirm the test setting.";
+                return;
+            }
+            testStatus.textContent = "Connection test · STUN servers off on both devices";
+        }
         const reject = watchRoom(senderWRTC, infoBarText);
         void senderWRTC.setAnswer(payload.value).catch(reject);
     });
@@ -339,7 +364,7 @@ async function createRoom() {
         const offerJson = payload.value;
         if (!senderWS || !offerJson)
             return;
-        senderWS.sendOffer(offerJson);
+        senderWS.sendOffer(testingRoom ? markRoomTest(offerJson) : offerJson);
     });
     senderWRTC.on("senderCandidates", (payload) => {
         const candidateJson = payload.value;
@@ -482,6 +507,10 @@ roomJoinBtn?.addEventListener("click", async () => {
     recieverWS.on("offer", async (payload) => {
         if (!recieverWRTC)
             return;
+        if (isRoomTest(payload.value) && !enableRoomTest(recieverWRTC)) {
+            infoBarTextR.textContent = "Couldn’t disable the STUN server.";
+            return;
+        }
         const reject = watchRoom(recieverWRTC, infoBarTextR);
         await recieverWRTC.setOffer(payload.value).catch(reject);
     });
@@ -489,7 +518,7 @@ roomJoinBtn?.addEventListener("click", async () => {
         recieverWRTC?.addRemoteCandidate(payload.value);
     });
     recieverWRTC.on("answer", (payload) => {
-        recieverWS?.sendAnswer(payload.value);
+        recieverWS?.sendAnswer(testingRoom ? markRoomTest(payload.value) : payload.value);
     });
     recieverWRTC.on("recieverCandidates", (payload) => {
         recieverWS?.sendRecieverCandidates(payload.value);
@@ -660,6 +689,10 @@ function privacyPopover(safetyNum) {
     const numDisplayElm = document.getElementById("safetyNum");
     if (!popoverElm || !numDisplayElm)
         throw new Error("Privacy popover element not on the DOM");
+    if (testingRoom) {
+        testStatus.textContent = "Connection test passed · STUN server off";
+        document.getElementById("testSuccess").hidden = false;
+    }
     numDisplayElm.textContent = safetyNum;
     popoverElm.showPopover();
     document.querySelector("main").inert = true;
