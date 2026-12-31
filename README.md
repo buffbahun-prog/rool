@@ -80,6 +80,15 @@ At the end of each file, extra channels acknowledge an ordered marker before the
 
 Only normal file transfers use this scheduler. The original speed test retains its single-connection reference, and Network diagnostics still tests fixed configurations. To compare production performance, time the same large file through receiver verification in both directions on the same devices. Parallelism may increase CPU and battery use, and improvements depend on the network.
 
+## Orbit Rally
+
+Open **Games** and choose Solo or Versus on the Orbit Rally card. Connect each phone with its player code or invitation link. Turn the phone sideways, choose tilt or touch, then tap **Start game** on each phone. The same confirmation applies to rematches and resuming.
+
+- P1 defends the lower hemisphere and P2 defends the upper hemisphere. In Solo the top acts as an automatic reflector.
+- Tilt sideways and forward or back, or drag inside the circular map. The center is your pole and the rim is the equator. Both phones use the same orientation as the two maps on the laptop. Cover the gold dot until it turns green and hold there until impact.
+- The laptop calculates a 3D sphere intersection at each contact. The paddle is a spherical cap with a 22.5° angular radius. The tangent plane determines the outgoing direction. Moving the paddle changes whether you intercept the ball. Serves start off-center and successful returns increase speed.
+- After a return, any number of contacts on the same side bounce automatically. Only surface contact on the defending side can cause a miss. An exact equator contact belongs to the defender. The dashed line points to the next bounce, while the controller forecasts the next required return.
+
 ## Tilt Rally
 
 Open **Games** on the laptop or visit `/?games`. Existing `/?rally` links still work. Choose **Solo** for one phone or **Versus** for two. Each paddle has its own five-character code. Open Games on each phone and enter the matching code, or use **Copy link** on the laptop and open that invitation on the phone. Keep the codes private. A controller code grants control of one paddle only.
