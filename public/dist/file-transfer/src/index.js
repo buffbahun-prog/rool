@@ -930,24 +930,24 @@ async function startSound() {
     soundSteps.hidden = false;
     soundSetup.hidden = soundStart.hidden = true;
     document.getElementById("soundCancel").focus();
-    try {
-        const pc = new RTCPeerConnection({ iceServers: [] });
-        const peer = new PeerTransfer(peerType, sender ? fileHandles : [], undefined, undefined, pc);
+    const checks = document.getElementById("pairChecks");
+    const started = performance.now();
+    const elapsed = () => ((performance.now() - started) / 1000).toFixed(1) + "s";
+    const events = [];
+    const record = (label) => {
+        if (events.length < 12)
+            events.push(label + " " + elapsed());
+    };
+    let finishExchange;
+    const createPeer = (pc) => {
+        const peer = new PeerTransfer(sender ? PeerType.Sender : PeerType.Reciever, sender ? fileHandles : [], undefined, undefined, pc);
         if (sender)
             senderWRTC = peer;
         else
             recieverWRTC = peer;
-        const checks = document.getElementById("pairChecks");
-        const started = performance.now();
-        const elapsed = () => ((performance.now() - started) / 1000).toFixed(1) + "s";
-        const events = [];
         const monitor = monitorPath(pc, summary => {
             checks.textContent = "Build " + buildId + " · " + summary;
         });
-        const record = (label) => {
-            if (events.length < 12)
-                events.push(label + " " + elapsed());
-        };
         pc.addEventListener("signalingstatechange", () => {
             if (pc.signalingState === "stable")
                 record(sender ? "Answer applied" : "Answer set");
@@ -1023,18 +1023,24 @@ async function startSound() {
                 bindReceiver(peer);
             privacyPopover(value);
         });
-        await pairBySound(peer, sender, tone.checked, showSoundStatus, attempt.signal, record);
-        if (attempt.signal.aborted || verifying)
-            return;
-        checking = true;
-        if (!sender)
-            record("Reply played");
-        checks.textContent = "Build " + buildId + " · " + monitor.summary();
-        pairReport.hidden = false;
-        showSoundStatus(3, "Connecting devices…");
-        updateNetwork();
-        watchdog = window.setTimeout(failed, 30000);
-        checkFailure();
+        finishExchange = () => {
+            if (attempt.signal.aborted || verifying)
+                return;
+            checking = true;
+            if (!sender)
+                record("Reply played");
+            checks.textContent = "Build " + buildId + " · " + monitor.summary();
+            pairReport.hidden = false;
+            showSoundStatus(3, "Connecting devices…");
+            updateNetwork();
+            watchdog = window.setTimeout(failed, 30000);
+            checkFailure();
+        };
+        return peer;
+    };
+    try {
+        await pairBySound(createPeer, sender, tone.checked, showSoundStatus, attempt.signal, record);
+        finishExchange();
     }
     catch (error) {
         if (attempt.signal.aborted || viewPage === ViewPage.FilesTransfer)

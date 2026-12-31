@@ -2,8 +2,8 @@ import { loadModem, waveform } from "./codec.js";
 import { describe, reader, routeCounts } from "./description.js";
 // The speaker and microphone take turns. The sender only accepts a reply
 // carrying this attempt's ID. The normal safety code authenticates the peer.
-export async function pairBySound(peer, sender, audible, status, signal, record) {
-    const pc = peer.pairingConnection;
+export async function pairBySound(createPeer, sender, audible, status, signal, record) {
+    let connection;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw new Error("Open Rool over HTTPS and allow microphone access.");
     let ctx;
@@ -26,7 +26,7 @@ export async function pairBySound(peer, sender, audible, status, signal, record)
         clearTimeout(timer);
         timer = window.setTimeout(() => rejectStep(new Error(reason)), ms);
     }
-    async function gather() {
+    async function gather(pc) {
         if (pc.iceGatheringState === "complete")
             return;
         const ready = new Promise(resolve => {
@@ -67,6 +67,12 @@ export async function pairBySound(peer, sender, audible, status, signal, record)
         const processor = node = new AudioWorkletNode(ctx, "sound-input");
         processor.onprocessorerror = () => rejectStep(new Error("Audio interrupted. Try pairing again."));
         ctx.createMediaStreamSource(input).connect(processor).connect(ctx.destination);
+        // Let the browser evaluate network visibility with the microphone
+        // permission already resolved. Never request an additional device.
+        if (signal.aborted)
+            throw new Error("Pairing stopped.");
+        const pc = connection = new RTCPeerConnection({ iceServers: [] });
+        const peer = createPeer(pc);
         status(1, "Preparing a local connection…");
         await Promise.race([failure, peer.initWRTC()]);
         function listen(expected, session) {
@@ -104,7 +110,7 @@ export async function pairBySound(peer, sender, audible, status, signal, record)
         }
         async function play(session, mode) {
             status(sender ? 1 : 2, "Gathering local connection details…");
-            await gather();
+            await gather(pc);
             // Read the final SDP, never the provisional createOffer/createAnswer output.
             const description = pc.localDescription;
             const frames = describe(description, session, mode);
@@ -144,11 +150,16 @@ export async function pairBySound(peer, sender, audible, status, signal, record)
             await play(offer.session, offer.audible);
         }
     }
+    catch (error) {
+        connection?.close();
+        throw error;
+    }
     finally {
         stopped = true;
         clearTimeout(timer);
         signal.removeEventListener("abort", abort);
-        pc.onicegatheringstatechange = null;
+        if (connection)
+            connection.onicegatheringstatechange = null;
         node?.port.close();
         node?.disconnect();
         stream?.getTracks().forEach(t => t.stop());
