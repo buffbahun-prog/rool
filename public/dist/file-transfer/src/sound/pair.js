@@ -1,8 +1,8 @@
 import { loadModem, waveform } from "./codec.js";
-import { describe, reader } from "./description.js";
+import { describe, reader, routeCounts } from "./description.js";
 // The speaker and microphone take turns. The sender only accepts a reply
 // carrying this attempt's ID. The normal safety code authenticates the peer.
-export async function pairBySound(peer, sender, audible, status, signal) {
+export async function pairBySound(peer, sender, audible, status, signal, record) {
     const pc = peer.pairingConnection;
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw new Error("Open Rool over HTTPS and allow microphone access.");
@@ -91,6 +91,7 @@ export async function pairBySound(peer, sender, audible, status, signal) {
                         const decoded = read(new Uint8Array(raw));
                         if (!decoded)
                             return;
+                        record("Received " + routeCounts(decoded.description.sdp));
                         processor.port.onmessage = null;
                         resolve(decoded);
                     }
@@ -105,11 +106,13 @@ export async function pairBySound(peer, sender, audible, status, signal) {
             status(sender ? 1 : 2, "Gathering local connection details…");
             await gather();
             // Read the final SDP, never the provisional createOffer/createAnswer output.
-            const frames = describe(pc.localDescription, session, mode);
+            const description = pc.localDescription;
+            const frames = describe(description, session, mode);
+            record("Sending " + routeCounts(description.sdp));
             for (const [index, frame] of frames.entries()) {
                 if (index)
                     await Promise.race([failure, new Promise(resolve => setTimeout(resolve, 400))]);
-                const samples = waveform(modem, id, frame, mode);
+                const samples = waveform(modem, id, frame, mode, !sender);
                 const buffer = ctx.createBuffer(1, samples.length, 48000);
                 buffer.getChannelData(0).set(samples);
                 const source = ctx.createBufferSource();

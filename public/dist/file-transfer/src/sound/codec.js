@@ -57,8 +57,10 @@ export function unpack(frame) {
 export function encode(modem, id, text, audible) {
     return waveform(modem, id, pack(text, audible), audible);
 }
-export function waveform(modem, id, frame, audible) {
-    const protocol = audible ? "GGWAVE_PROTOCOL_AUDIBLE_FAST" : "GGWAVE_PROTOCOL_ULTRASOUND_FAST";
+export function waveform(modem, id, frame, audible, reply = false) {
+    // Only the answer is on the critical path for the receiver's ICE timer.
+    const band = audible ? "AUDIBLE" : "ULTRASOUND";
+    const protocol = "GGWAVE_PROTOCOL_" + band + (reply ? "_FASTEST" : "_FAST");
     const data = modem.encode(id, frame, modem.ProtocolId[protocol], 32);
     if (!data.length)
         throw new Error("No signal");

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-import {describe,reader} from "../public/dist/file-transfer/src/sound/description.js";
+import {describe,reader,routeCounts} from "../public/dist/file-transfer/src/sound/description.js";
 import {waveform} from "../public/dist/file-transfer/src/sound/codec.js";
 
 const fingerprint = Array.from({length:32},(_,i)=>i.toString(16).padStart(2,"0")).join(":").toUpperCase();
@@ -40,7 +40,8 @@ test("browser SDP and full ICE lines survive multi-part ggwave playback in both 
         const received=[];
         for (const frame of frames) {
             assert.ok(frame.length<=140);
-            const samples=waveform(modem,tx,frame,audible);
+            const samples=waveform(modem,tx,frame,audible,type==="answer");
+            if (type==="answer" && frame.length===140) assert.ok(samples.length/48000 < 5);
             const padded=new Float32Array(Math.ceil((samples.length+19200)/1024)*1024);
             padded.set(samples);
             for(let pos=0;pos<padded.byteLength;pos+=4096) {
@@ -117,4 +118,10 @@ test("a v3 frame cannot start a v4 session",()=>{
         frame[1]=51;
         assert.equal(read(frame),undefined);
     }
+});
+
+test("sound pairing reports route types without disclosing network details",()=>{
+    const source=fixture("answer",["192.168.1.7",mdns,"fd00::1"]);
+    source.sdp+=host("10.0.0.2").replace("UDP","tcp")+" tcptype active\r\n";
+    assert.equal(routeCounts(source.sdp),"1 IPv4, 1 IPv6, 1 mDNS, 1 TCP");
 });

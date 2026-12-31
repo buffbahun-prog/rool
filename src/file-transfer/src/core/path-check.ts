@@ -25,6 +25,7 @@ export function networkChecks() {
             incoming = Math.max(incoming,requests);
             pairs = Math.max(pairs,count);
         },
+        noPairs: () => sampled && !pairs,
         summary() {
             if (!sampled) return "Waiting for network statistics…";
             return `Pairs ${pairs} · Checks sent ${sent} · Replies ${replies} · Incoming ${incoming} · DTLS ${dtls}`;
@@ -57,6 +58,7 @@ export function monitorPath(pc: RTCPeerConnection, display: (summary: string) =>
     return {
         failure: checks.failure,
         summary: checks.summary,
+        noPairs: checks.noPairs,
         stop() {
             stopped = true;
             clearTimeout(timer);
