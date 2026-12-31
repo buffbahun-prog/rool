@@ -1,5 +1,5 @@
 import { loadModem, waveform } from "./codec.js";
-import { describe, readDescription } from "./description.js";
+import { describe, reader } from "./description.js";
 // The speaker and microphone take turns. The sender only accepts a reply
 // carrying this attempt's ID. The normal safety code authenticates the peer.
 export async function pairBySound(pc, sender, audible, initialize, status, signal) {
@@ -12,6 +12,7 @@ export async function pairBySound(pc, sender, audible, initialize, status, signa
     catch {
         ctx = new AudioContext();
     }
+    let initial = null;
     const candidates = [];
     const collect = (e) => {
         if (e.candidate)
@@ -81,6 +82,12 @@ export async function pairBySound(pc, sender, audible, initialize, status, signa
             const seconds = offer ? 60 : 24;
             status(offer ? 1 : 2, offer ? "Listening. Tap Start pairing on the sender." : "Listening for the reply…", seconds);
             timeout(seconds * 1000, "No signal received. Move closer and retry on both devices. Try audible tones if needed.");
+            const read = reader(expected, session, (done, total) => {
+                if (done === total)
+                    return;
+                status(offer ? 1 : 2, "Receiving part " + (done + 1) + " of " + total + "…");
+                timeout(18000, "Part of the signal was missed. Move closer and restart both devices.");
+            });
             const packet = new Promise(resolve => {
                 processor.port.onmessage = ({ data }) => {
                     if (stopped)
@@ -89,7 +96,7 @@ export async function pairBySound(pc, sender, audible, initialize, status, signa
                         const raw = modem.decode(id, new Uint8Array(data.buffer));
                         if (!raw.length)
                             return;
-                        const decoded = readDescription(new Uint8Array(raw), expected, session);
+                        const decoded = read(new Uint8Array(raw));
                         if (!decoded)
                             return;
                         processor.port.onmessage = null;
@@ -104,21 +111,29 @@ export async function pairBySound(pc, sender, audible, initialize, status, signa
         }
         async function play(session, mode) {
             await gather();
-            const frame = describe(pc.localDescription, session, mode, candidates);
-            const samples = waveform(modem, id, frame, mode);
-            const buffer = ctx.createBuffer(1, samples.length, 48000);
-            buffer.getChannelData(0).set(samples);
-            const source = ctx.createBufferSource();
-            source.buffer = buffer;
-            source.connect(ctx.destination);
-            status(sender ? 1 : 2, sender ? "Sending pairing signal…" : "Signal received. Replying…", buffer.duration);
-            timeout(15000, "Playback interrupted. Check your speaker and retry.");
-            const done = new Promise(resolve => { source.onended = () => resolve(); });
-            source.start();
-            await Promise.race([failure, done]);
+            const gathered = pc.localDescription;
+            const routes = (gathered.sdp ?? "").split(/\r?\n/).filter(l => l.startsWith("a=candidate:"));
+            const frames = describe(initial ?? gathered, session, mode, [...routes, ...candidates]);
+            for (const [index, frame] of frames.entries()) {
+                if (index)
+                    await Promise.race([failure, new Promise(resolve => setTimeout(resolve, 400))]);
+                const samples = waveform(modem, id, frame, mode);
+                const buffer = ctx.createBuffer(1, samples.length, 48000);
+                buffer.getChannelData(0).set(samples);
+                const source = ctx.createBufferSource();
+                source.buffer = buffer;
+                source.connect(ctx.destination);
+                const part = frames.length > 1 ? " " + (index + 1) + " of " + frames.length : "";
+                status(sender ? 1 : 2, (sender ? "Sending pairing signal" : "Signal received. Replying") + part + "…", buffer.duration);
+                timeout(15000, "Playback interrupted. Check your speaker and retry.");
+                const done = new Promise(resolve => { source.onended = () => resolve(); });
+                source.start();
+                await Promise.race([failure, done]);
+            }
         }
         if (sender) {
             const session = crypto.getRandomValues(new Uint32Array(1))[0];
+            initial = pc.localDescription;
             await play(session, audible);
             const answer = await listen("answer", session);
             await Promise.race([failure, pc.setRemoteDescription(answer.description)]);
@@ -130,6 +145,7 @@ export async function pairBySound(pc, sender, audible, initialize, status, signa
             timeout(10000, "Couldn’t prepare a reply. Try again on both devices.");
             await Promise.race([failure, pc.setRemoteDescription(offer.description)]);
             const reply = await Promise.race([failure, pc.createAnswer()]);
+            initial = reply;
             await Promise.race([failure, pc.setLocalDescription(reply)]);
             // Leave time for the sender's speaker to drain before replying.
             await Promise.race([failure, new Promise(resolve => setTimeout(resolve, 650))]);

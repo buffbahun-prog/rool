@@ -1,5 +1,3 @@
-import { connectRoutes, privateIPv4, routesFor } from "./sound/description";
-import { pairBySound } from "./sound/pair";
 import { buildId } from "./pwa";
 import { monitorPath } from "./core/path-check";
 import { formatFileSize, formatTimeLeft, getFileCategory } from "./utils/convert";
@@ -1009,6 +1007,13 @@ function stopSound(reason = "") {
 
 async function startSound() {
   if (soundAttempt || peerType === null) return;
+  const modules = await Promise.all([import("./sound/description"), import("./sound/pair")]).catch(() => null);
+  if (!soundDialog.open || soundAttempt) return;
+  if (!modules) {
+    soundStatus.textContent = "Sound pairing unavailable. Reload Rool while online and retry.";
+    return;
+  }
+  const [{privateIPv4, routesFor, connectRoutes}, {pairBySound}] = modules;
   const address = peerAddress.value.trim();
   if (address && !privateIPv4(address)) {
     addressHelp.open = true;
