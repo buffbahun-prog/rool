@@ -1,3 +1,4 @@
+import { capArc, depth, screenPoint } from "./projection";
 import { colors } from "./court";
 import { add, cap, compass, covers, cross, Orbit, Point, scale, unit, Vec } from "./orbit";
 
@@ -56,97 +57,132 @@ export function radar(c: Context, x: number, y: number, r: number, color: string
     c.restore();
 }
 
-const depth = ([,y,z]: Vec) => .32*y + .9474*z;
-const project: Project = ([x,y,z]) => [750+388*x,450-388*(.9474*y-.32*z)];
+const radius = 422;
+const project: Project = v => {
+    const [x,y] = screenPoint(v);
+    return [750+radius*x,450+radius*y];
+};
 
-function background() {
+function surface(c: Context, normal: Vec, ink: string, front: boolean) {
+    for (const fraction of [1, .78, .5, .24]) {
+        const arc = capArc(normal, cap*fraction, front);
+        if (!arc) continue;
+        c.save();
+        c.translate(750,450);
+        c.rotate(arc.rotation);
+        c.beginPath();
+        for (let j=0; j<=96; j++) {
+            const [x,y] = arc.point(arc.start+(arc.end-arc.start)*j/96);
+            c.lineTo(x*radius, y*radius);
+        }
+        if (fraction === 1) {
+            // Fill the actual spherical patch up to the limb, even edge-on.
+            if (arc.horizon) {
+                // Keep the curved silhouette in the fill and outer border only.
+                const end = front ? arc.horizon : -arc.horizon;
+                c.arc(0,0,radius,end,-end,front);
+            }
+            c.closePath();
+            const light = c.createRadialGradient(0,0,0,0,0,radius);
+            light.addColorStop(0,ink+(front ? "90" : "50"));
+            light.addColorStop(.8,ink+(front ? "af" : "63"));
+            light.addColorStop(1,ink+(front ? "eb" : "82"));
+            c.fillStyle = light;
+            c.fill();
+            c.strokeStyle = front ? "#fff4e9" : ink;
+            c.lineWidth = front ? 4 : 3;
+            if (!front) c.setLineDash([10,7]);
+            c.shadowColor = ink;
+            c.shadowBlur = front ? 14 : 0;
+        } else {
+            c.strokeStyle = front ? "#ffffff70" : ink+"90";
+            c.lineWidth = 1.6;
+        }
+        c.stroke();
+        c.restore();
+    }
+}
+
+function marker(c: Context, n: Vec, color: string, size: number) {
+    const [x,y] = project(n);
+    c.save();
+    c.lineWidth = 3;
+    circle(c,x,y,size,"#080c18",true);
+    if (depth(n)<0) c.setLineDash([5,4]);
+    circle(c,x,y,size,color);
+    circle(c,x,y,size*.4,color,true);
+    c.restore();
+}
+
+function background(front: boolean) {
     const layer = document.createElement("canvas");
     layer.width = 1500;
     layer.height = 900;
     const c = layer.getContext("2d")!;
-    c.fillStyle = "#080a13"; c.fillRect(0,0,1500,900);
-    for (let i=0; i<240; i++) {
-        c.fillStyle = i%4 ? "#909cc64d" : "#ffffff70";
-        c.fillRect((i*409)%1500,(i*i*29)%900,2,2);
-    }
-    const glow = c.createRadialGradient(750,450,80,750,450,455);
-    glow.addColorStop(0,"#12182b"); glow.addColorStop(.83,"#1e2943");
-    glow.addColorStop(.85,"#415372"); glow.addColorStop(1,"#080a1300");
-    circle(c,750,450,455,"#101624",true);
-    c.fillStyle = glow; c.fillRect(295,0,910,900);
-    // Dim the back of the globe and brighten the front hemisphere grid.
-    for (const front of [false,true]) {
-        function curve(point: (t: number) => Vec, ink: string, bold = false) {
-            c.beginPath();
-            let skip = true;
-            for (let i=0; i<=160; i++) {
-                const v = point(i/160);
-                if ((depth(v)>=0) !== front) { skip = true; continue; }
-                if (skip) c.moveTo(...project(v));
-                else c.lineTo(...project(v));
-                skip = false;
-            }
-            c.strokeStyle = ink+(bold ? front ? "cc" : "54" : front ? "55" : "1c");
-            c.lineWidth = bold ? 3 : 1.5;
-            c.stroke();
+    if (!front) {
+        c.fillStyle = "#080a13"; c.fillRect(0,0,1500,900);
+        for (let i=0; i<240; i++) {
+            c.fillStyle = i%4 ? "#909cc64d" : "#ffffff70";
+            c.fillRect((i*409)%1500,(i*i*29)%900,2,2);
         }
-        for (const side of [-1,1]) {
-            const color = colors[side<0 ? 0 : 1];
-            for (let i=1; i<6; i++) {
-                const a = side*i*tau/24;
-                curve(t => [Math.sin(t*tau)*Math.cos(a), Math.sin(a), Math.cos(t*tau)*Math.cos(a)],color);
-            }
-            for (let i=0; i<20; i++) {
-                const a = i*tau/20;
-                curve(t => [Math.sin(a)*Math.cos(t*tau/4), side*Math.sin(t*tau/4), Math.cos(a)*Math.cos(t*tau/4)],color);
-            }
-        }
-        curve(t => [Math.sin(t*tau),0,Math.cos(t*tau)],"#f5efff",true);
+        const glow = c.createRadialGradient(750,450,80,750,450,490);
+        glow.addColorStop(0,"#12182b"); glow.addColorStop(.84,"#19253e");
+        glow.addColorStop(radius/490,"#455b83"); glow.addColorStop(1,"#080a1300");
+
+        c.fillStyle = glow; c.fillRect(260,0,980,900);
     }
-    circle(c,750,450,388,"#9caac7");
+    function curve(point: (t: number) => Vec, ink: string, bold = false) {
+        c.beginPath();
+        let skip = true;
+        for (let i=0; i<=160; i++) {
+            const v = point(i/160);
+            if ((depth(v)>=0) !== front) { skip = true; continue; }
+            if (skip) c.moveTo(...project(v));
+            else c.lineTo(...project(v));
+            skip = false;
+        }
+        c.strokeStyle = ink+(bold ? front ? "cc" : "54" : front ? "52" : "16");
+        c.lineWidth = bold ? 3 : 1.5;
+        c.stroke();
+    }
+    for (const side of [-1,1]) {
+        const color = colors[side<0 ? 0 : 1];
+        for (let i=1; i<6; i++) {
+            const a = side*i*tau/24;
+            curve(t => [Math.sin(t*tau)*Math.cos(a), Math.sin(a), Math.cos(t*tau)*Math.cos(a)],color);
+        }
+        for (let i=0; i<20; i++) {
+            const a = i*tau/20;
+            curve(t => [Math.sin(a)*Math.cos(t*tau/4), side*Math.sin(t*tau/4), Math.cos(a)*Math.cos(t*tau/4)],color);
+        }
+    }
+    curve(t => [Math.sin(t*tau),0,Math.cos(t*tau)],"#f5efff",true);
+    if (front) circle(c,750,450,radius,"#9caac7");
     return layer;
 }
 
 export function globe(canvas: HTMLCanvasElement, game: Orbit, poster = false) {
     const c = canvas.getContext("2d")!;
-    const sky = background();
+    const sky = background(false), grid = background(true);
     const trail: Vec[] = [];
+    function plates(front: boolean) {
+        for (let i=0; i<game.players; i++) {
+            const n = game.paddles[i];
+            surface(c,n,colors[i],front);
+            if ((depth(n)>=0) === front) marker(c,n,colors[i],10);
+        }
+    }
     return (moving: boolean) => {
         c.drawImage(sky,0,0);
-        for (let i=0; i<2; i++) {
-            const x = i ? 1305 : 195;
-            const n = game.paddles[i], color = colors[i];
-            const aim = game.defending === i ? game.target : null;
-            const caught = !!aim && covers(n,aim);
-            if (!poster) {
-                c.textAlign = "center";
-                c.font = "bold 27px monospace";
-                c.fillStyle = color;
-                c.fillText(i ? game.players === 1 ? "AUTO WALL" : "P2 / TOP" : "P1 / BOTTOM",x,266);
-                if (i === 1 && game.players === 1) {
-                    c.fillStyle = "#bbcadb"; c.fillText("Auto return",x,455);
-                    continue;
-                }
-                radar(c,x,450,135,color,n,aim ? compass(aim) : null,caught);
-                c.fillStyle = aim ? caught ? "#78ffbd" : gold : "#afb7ce";
-                c.fillText(aim ? caught ? "ON TARGET" : "DEFEND" : "STANDBY",x,650);
-            }
-            c.save();
-            c.globalAlpha = depth(n) < 0 ? .65 : 1;
-            ring(n,cap,project,c);
-            c.fillStyle = color+"80"; c.fill();
-            c.lineWidth = 5; c.strokeStyle = color; c.stroke();
-            ring(n,cap*.85,project,c);
-            c.lineWidth = 2; c.stroke();
-            c.restore();
-        }
-        if (game.next && game.missed === null) {
-            const target = project(game.next);
-            c.setLineDash([8,12]); c.lineWidth = 2;
-            c.strokeStyle = "#fff3b970"; c.beginPath();
-            c.moveTo(...project(game.position)); c.lineTo(...target); c.stroke();
+        plates(false);
+        const live = game.missed === null;
+        const aim = live ? game.target : null;
+        if (game.next && live) {
+            c.setLineDash([8,12]); c.lineWidth = 2.5;
+            c.strokeStyle = "#fff3b9a0"; c.beginPath();
+            c.moveTo(...project(game.position)); c.lineTo(...project(game.next)); c.stroke();
             c.setLineDash([]);
-            circle(c,...target,13,gold);
+            if (!aim || aim !== game.next) circle(c,...project(game.next),10,"#c9d8fa");
         }
         if (!moving) trail.length = 0;
         trail.forEach((v,i) => {
@@ -156,10 +192,44 @@ export function globe(canvas: HTMLCanvasElement, game: Orbit, poster = false) {
         c.globalAlpha = 1;
         if (moving) trail.push(game.position);
         if (trail.length>13) trail.shift();
+        c.drawImage(grid,0,0);
+        plates(true);
+        const caught = !!aim && covers(game.paddles[game.defending],aim);
+        if (aim) marker(c,aim,caught ? "#78ffbd" : gold,16);
         const [x,y] = project(game.position);
         c.shadowColor = "#ffce57"; c.shadowBlur = 28;
-        circle(c,x,y,16+depth(game.position)*4,gold,true);
+        circle(c,x,y,17+depth(game.position)*5,gold,true);
         c.shadowBlur = 0;
         circle(c,x-4,y-4,7,"#fffcec",true);
+        if (poster) return;
+        for (let i=0; i<2; i++) {
+            const cx = i ? 1336 : 164, color = colors[i];
+            const n = game.paddles[i];
+            const target = game.defending === i ? aim : null;
+            c.textAlign = "center";
+            c.font = "bold 27px monospace";
+            c.fillStyle = color;
+            c.fillText(i ? game.players === 1 ? "AUTO WALL" : "P2 / TOP" : "P1 / BOTTOM",cx,258);
+            if (i >= game.players) {
+                c.fillStyle = "#bbcadb"; c.fillText("Auto return",cx,455);
+                continue;
+            }
+            radar(c,cx,450,120,color,n,target ? compass(target) : null,caught);
+            c.fillStyle = "#c6d1e8";
+            c.font = "22px system-ui";
+            c.fillText("Paddle · " + side(n),cx,298);
+            c.font = "bold 26px monospace";
+            c.fillStyle = target ? caught ? "#78ffbd" : gold : "#afb7ce";
+            c.fillText(target ? caught ? "ON TARGET" : "DEFEND" : "STANDBY",cx,629);
+            if (target) {
+                c.font = "22px system-ui";
+                c.fillText("Target · " + side(target),cx,665);
+            }
+        }
     };
+}
+
+function side(n: Vec) {
+    const d = depth(n);
+    return Math.abs(d)<.09 ? "Rim" : d>0 ? "Front" : "Back";
 }
