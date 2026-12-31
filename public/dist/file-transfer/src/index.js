@@ -1,3 +1,4 @@
+import { selectedRoute } from "./core/selected-route.js";
 import { disableRoomStun, isRoomTest, markRoomTest } from "./core/room-test.js";
 import { buildId } from "./pwa.js";
 import { monitorPath } from "./core/path-check.js";
@@ -221,9 +222,53 @@ let senderWRTC = null;
 let recieverWRTC = null;
 function trackSession(peer, room) {
     peer.setRoom(room);
+    const panel = document.getElementById("transferRoute");
+    const output = document.getElementById("routeSnapshot");
+    const copy = document.getElementById("copyRoute");
+    const role = peerType === PeerType.Sender ? "sender" : "receiver";
+    let first = "";
+    let last = "";
+    let sequence = 0;
+    // Take a snapshot at pairing so even a short transfer has a report.
+    // Read the current connection again on demand and after recovery.
+    async function snapshot() {
+        const pc = peer.pairingConnection;
+        const request = ++sequence;
+        try {
+            const selected = selectedRoute(await pc.getStats());
+            if (request !== sequence || pc !== peer.pairingConnection)
+                return;
+            if (selected) {
+                const servers = pc.getConfiguration().iceServers ?? [];
+                const stun = servers.some(server => [server.urls].flat().some(url => /^stuns?:/i.test(url)));
+                const path = "STUN server configured · " + (stun ? "yes" : "no") + "\n" + selected.route;
+                first || (first = path);
+                last = "Rool " + buildId + " · " + role + "\n" + path + "\nRound trip · " + selected.latency;
+                if (first !== path)
+                    last += "\n\nFirst observed route\n" + first;
+                output.textContent = last;
+                copy.disabled = false;
+                return;
+            }
+        }
+        catch { /* Stats can disappear when a transfer ends. */ }
+        if (request !== sequence || pc !== peer.pairingConnection)
+            return;
+        output.textContent = last ? "Last available snapshot\n" + last : "No selected route reported. Try refreshing.";
+    }
+    peer.on("safetyCode", () => {
+        panel.hidden = false;
+        void snapshot();
+    });
+    panel.ontoggle = () => { if (panel.open)
+        void snapshot(); };
+    document.getElementById("refreshRoute").onclick = () => void snapshot();
+    copy.onclick = () => void copyToClipBoard(output.textContent);
     const status = document.getElementById("recoveryStatus");
     peer.on("recovery", event => {
         status.textContent = event.status;
+        if (!event.status)
+            void snapshot();
     });
     const visibility = () => peer.setBackground(document.hidden);
     document.addEventListener("visibilitychange", visibility);

@@ -543,3 +543,7 @@ section#soundLab { max-width: 100%; display: grid; grid-template-columns: 1.12fr
 #connectionTest { margin-top: 16px }
 #connectionTest summary { cursor: pointer; padding: 8px 0 }
 #testStatus, #testSuccess { color: var(--paper); border-left: 3px solid var(--red); padding-left: 12px }
+#transferRoute { text-align: left; margin: 12px 0; border-block: 1px solid var(--line) }
+#routeSnapshot { white-space: pre-wrap; overflow-wrap: anywhere; font: .875rem/1.6 monospace; color: var(--paper) }
+#transferRoute p { font-size: .9rem }
+#transferRoute button { margin-bottom: 12px }
