@@ -72,12 +72,20 @@ test("predicted targets support long 3D rallies with alternating defenders and b
         game.tick(idle,false);
         assert.equal(game.position,start);
         let previous;
+        const saves = [];
         for (let i=0; i<24000 && game.hits<40; i++) {
+            const target = game.target;
             const event = game.tick(aim(game),true);
             assert.ok(Math.hypot(...game.position) <= 1-ballRadius+1e-9);
             if (!event) continue;
             assert.equal(event.cue,"hit");
             if (players===2) assert.notEqual(event.player,previous);
+            const last = saves[event.player];
+            if (last) {
+                assert.ok(dot(last.center,target) <= Math.cos(32*Math.PI/180)+1e-8);
+                assert.ok(dot(last.target,target) <= Math.cos(32*Math.PI/180)+1e-8);
+            }
+            saves[event.player] = {center: game.paddles[event.player], target};
             previous = event.player;
         }
         assert.equal(game.hits,40);
@@ -123,4 +131,30 @@ test("automatic bounces preserve mirror physics without sampling randomness", ()
     game.tick(idle,true);
     assert.deepEqual(game.velocity,[.3,-1,.4]);
     assert.ok(game.target);
+});
+
+test("a parked paddle cannot sustain a straight rally even with zero random spread", () => {
+    for (const players of [1,2]) {
+        const game = new Orbit(players, () => 0);
+        game.position = [0,ballRadius-1+.0001,0];
+        game.velocity = [0,-1,0];
+        assert.equal(game.tick(idle,true).cue,"hit");
+        for (let i=0; i<1000 && game.missed===null; i++) game.tick(idle,true);
+        assert.equal(game.missed,0);
+        assert.equal(game.hits,players);
+    }
+});
+
+test("a new serve clears the previous player's saved position", () => {
+    const game = new Orbit(2, () => 0);
+    game.serve(.1,true);
+    for (let i=0; i<500 && !game.hits; i++) game.tick(aim(game),true);
+    assert.equal(game.hits,1);
+    game.serve(.1);
+    const fresh = new Orbit(2, () => 0);
+    fresh.serve(.1);
+    for (const g of [game,fresh]) {
+        for (let i=0; i<500 && !g.hits; i++) g.tick(aim(g),true);
+    }
+    assert.deepEqual(game.target,fresh.target);
 });

@@ -90,7 +90,7 @@ Open **Games** and choose Solo or Versus on the Orbit Rally card. Connect each p
 
 - P1 defends the lower hemisphere and P2 defends the upper hemisphere. In Solo the top acts as an automatic reflector.
 - Tilt sideways and forward or back, or drag inside the circular map. The center is your pole and the rim is the equator. Both phones use the same orientation as the two maps on the laptop. Cover the gold dot until it turns green and hold there until impact.
-- The laptop calculates a 3D sphere intersection at each contact. The paddle is a spherical cap with a 22.5° angular radius. Center the gold dot for a clean reflection. Catch it near the right edge to send the ball farther right, or use any other edge to steer that way. Each save adds a little variation. Serves start off-center and successful returns increase speed.
+- The laptop calculates a 3D sphere intersection at each contact. The paddle is a spherical cap with a 22.5° angular radius. Center the gold dot for a clean reflection. Catch it near the right edge to send the ball farther right, or use any other edge to steer that way. Each save adds a little variation. If a return would land near your previous save, the game adjusts the launch angle at impact to give you a new target. This includes the automatic wall bounces in Solo. Serves start off-center and successful returns increase speed.
 - After a return, any number of contacts on the same side bounce automatically. Only surface contact on the defending side can cause a miss. An exact equator contact belongs to the defender. The dashed line points to the next bounce, while the controller forecasts the next required return.
 
 ## Tilt Rally
