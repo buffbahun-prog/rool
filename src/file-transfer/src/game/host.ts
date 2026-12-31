@@ -1,5 +1,4 @@
 import { Orbit, compass } from "./orbit";
-import { interior } from "./interior";
 import { globe } from "./globe";
 import { ReadyGate } from "./ready";
 import { Rally, step, tilt } from "./engine";
@@ -16,23 +15,15 @@ function orbitLayout(canvas: HTMLCanvasElement, game: Orbit) {
     const bar = document.querySelector(".rallyNav")!;
     bar.insertBefore(document.querySelector(".scoreStrip")!, el("gameMusic"));
     bar.appendChild(el("gamePause"));
-    const view = document.createElement("button");
-    const inside = interior(canvas,game);
-    let outside: ReturnType<typeof globe> | undefined;
-    let draw = inside;
-    function switchView() {
-        const internal = draw === inside;
-        document.body.classList.toggle("insideView",internal);
-        view.textContent = internal ? "Globe view" : "Inside view";
-        canvas.setAttribute("aria-label", internal ? "Orbit Rally inside each hemisphere" : "Orbit Rally globe");
+    const menu = document.createElement("select");
+    menu.id = "cameraMode";
+    menu.setAttribute("aria-label","Camera angle");
+    for (const [value,label] of [["auto","Auto camera"],["classic","Classic view"],["high","High angle"],["low","Low angle"],["manual","Drag to orbit"]]) {
+        menu.add(new Option(label,value));
     }
-    view.onclick = () => {
-        draw = draw === inside ? (outside ??= globe(canvas,game)) : inside;
-        switchView();
-    };
-    switchView();
-    bar.insertBefore(view,el("gameMusic"));
-    const render = (moving: boolean) => draw(moving);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) menu.value = "classic";
+    bar.insertBefore(menu,el("gameMusic"));
+    const render = globe(canvas,game,false,menu);
     if (!document.fullscreenEnabled) return render;
     const toggle = document.createElement("button");
     const refresh = () => {
