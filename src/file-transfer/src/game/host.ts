@@ -51,7 +51,7 @@ export function host(count: 1 | 2, orbit = false) {
         el("gameTitle").firstChild!.textContent = "Orbit ";
         field.setAttribute("aria-label", "Orbit Rally spherical court");
     }
-    const music = soundtrack(buttons("gameMusic"));
+    const music = soundtrack(buttons("gameMusic"), orbit);
     const cues = [new PadCues(), new PadCues()];
     const draw = game instanceof Orbit ? orbitLayout(field,game) : renderer(field, game);
     const axes = [0,0,0,0];

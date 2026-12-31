@@ -31,8 +31,8 @@ export function cueReceiver(play: (cue: Cue) => void) {
     };
 }
 
-export function soundtrack(button: HTMLButtonElement) {
-    const music = new Audio("/assets/rally.mp3");
+export function soundtrack(button: HTMLButtonElement, orbit: boolean) {
+    const music = new Audio(orbit ? "/assets/orbit-eclipse.mp3" : "/assets/rally.mp3");
     music.loop = true;
     music.volume = 0.32;
     let active = false;
