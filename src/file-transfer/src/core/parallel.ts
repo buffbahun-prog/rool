@@ -30,7 +30,7 @@ export class ParallelTransfer {
     };
 
     constructor(private main: RTCDataChannel, private sending: boolean,
-        private receive: (packet: Uint8Array) => void) {
+        private receive: (packet: Uint8Array) => void, private localOnly = false) {
         main.addEventListener("bufferedamountlow", this.wake);
         if (sending) {
             for (let id = 0; id < EXTRA; id++) {
@@ -51,7 +51,7 @@ export class ParallelTransfer {
     private open(id: number): Lane | undefined {
         let pc: RTCPeerConnection | undefined;
         try {
-            pc = createPeerConnection();
+            pc = this.localOnly ? new RTCPeerConnection({iceServers: []}) : createPeerConnection();
             const channel = pc.createDataChannel("rool-data", {negotiated: true, id: 0, ordered: true});
             const lane: Lane = {pc, channel, files: new Set(), barriers: new Map(),
                 pending: Promise.resolve()};

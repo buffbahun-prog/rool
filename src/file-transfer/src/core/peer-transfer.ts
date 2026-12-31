@@ -39,7 +39,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
         this.fileMetadataList.reduce((size, file) => size + file.fileSize, 0) < 16 * 1024 * 1024) return;
     this.parallelEnabled = true;
     this.parallel = new ParallelTransfer(this.dataChannel, this.peerType === PeerType.Sender,
-        packet => void this.onRecieveData(packet));
+        packet => void this.onRecieveData(packet), Boolean(this.localPeer));
   }
 
   private stopParallel() {
@@ -99,14 +99,15 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
   
   private speedCalc: SpeedCalculator;
 
-  constructor(peerType: PeerType, fileList: FileSystemFileHandle[] | File[], private readonly probe?: Probe | Transport, private readonly clipboard?: ClipboardLink) {
+  constructor(peerType: PeerType, fileList: FileSystemFileHandle[] | File[], private readonly probe?: Probe | Transport, private readonly clipboard?: ClipboardLink,
+      private readonly localPeer?: RTCPeerConnection) {
     super();
 
     this.transferState = TransferState.Start;
 
     this.peerType = peerType;
 
-    this.pc = createPeerConnection();
+    this.pc = localPeer ?? createPeerConnection();
 
     this.pendingCandidates = [];
 
@@ -232,6 +233,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
 
   private interrupt() {
     if (!this.active || this.finished) return;
+    if (this.localPeer) return this.failSend(new Error("Local connection lost. Pair both devices again."));
     if (!this.room) return this.failSend(new Error("Room unavailable. Pair the devices again."));
     if (!this.interrupted) {
       this.interrupted = true;
@@ -740,7 +742,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
 }
 
   private onUpdateTransferState(to: TransferState) {
-    if (this.transferState >= to) return;
+    if (this.sendFailed || this.transferState >= to) return;
     this.transferState = to;
     switch (to) {
         case TransferState.Start:
@@ -1150,6 +1152,14 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
         ackPacket[1] = outFileId;
         await this.sendWithBackPressure(ackPacket);
     }
+  }
+
+  cancelLocalPairing() {
+    if (!this.localPeer) return;
+    this.sendFailed = true;
+    this.sender?.stop();
+    this.dataChannel = null;
+    this.pc.close();
   }
 
   stopBenchmark() {

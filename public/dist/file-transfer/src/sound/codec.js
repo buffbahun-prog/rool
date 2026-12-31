@@ -20,7 +20,7 @@ export function loadModem() {
 }
 export const limit = 64;
 export const bytes = (text) => new TextEncoder().encode(text);
-function checksum(data) {
+export function checksum(data) {
     let crc = -1;
     for (const b of data) {
         crc ^= b;
@@ -55,8 +55,11 @@ export function unpack(frame) {
     catch { /* Ignore malformed text. */ }
 }
 export function encode(modem, id, text, audible) {
+    return waveform(modem, id, pack(text, audible), audible);
+}
+export function waveform(modem, id, frame, audible) {
     const protocol = audible ? "GGWAVE_PROTOCOL_AUDIBLE_FAST" : "GGWAVE_PROTOCOL_ULTRASOUND_FAST";
-    const data = modem.encode(id, pack(text, audible), modem.ProtocolId[protocol], 32);
+    const data = modem.encode(id, frame, modem.ProtocolId[protocol], 32);
     if (!data.length)
         throw new Error("No signal");
     return new Float32Array(data.slice().buffer);

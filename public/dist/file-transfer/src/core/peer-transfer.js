@@ -14,16 +14,17 @@ export class PeerTransfer extends TypedEmitter {
             this.fileMetadataList.reduce((size, file) => size + file.fileSize, 0) < 16 * 1024 * 1024)
             return;
         this.parallelEnabled = true;
-        this.parallel = new ParallelTransfer(this.dataChannel, this.peerType === PeerType.Sender, packet => void this.onRecieveData(packet));
+        this.parallel = new ParallelTransfer(this.dataChannel, this.peerType === PeerType.Sender, packet => void this.onRecieveData(packet), Boolean(this.localPeer));
     }
     stopParallel() {
         this.parallel?.stop();
         this.parallel = undefined;
     }
-    constructor(peerType, fileList, probe, clipboard) {
+    constructor(peerType, fileList, probe, clipboard, localPeer) {
         super();
         this.probe = probe;
         this.clipboard = clipboard;
+        this.localPeer = localPeer;
         this.workersFileMap = [];
         this.fileTransferState = new Map();
         this.parallelEnabled = false;
@@ -58,7 +59,7 @@ export class PeerTransfer extends TypedEmitter {
         this.fileHandlesForDownload = new Map();
         this.transferState = TransferState.Start;
         this.peerType = peerType;
-        this.pc = createPeerConnection();
+        this.pc = localPeer ?? createPeerConnection();
         this.pendingCandidates = [];
         if (this.peerType === PeerType.Sender) {
             // Ordered, reliable delivery keeps a rapid resume behind its pause.
@@ -174,6 +175,8 @@ export class PeerTransfer extends TypedEmitter {
     interrupt() {
         if (!this.active || this.finished)
             return;
+        if (this.localPeer)
+            return this.failSend(new Error("Local connection lost. Pair both devices again."));
         if (!this.room)
             return this.failSend(new Error("Room unavailable. Pair the devices again."));
         if (!this.interrupted) {
@@ -676,7 +679,7 @@ export class PeerTransfer extends TypedEmitter {
         });
     }
     onUpdateTransferState(to) {
-        if (this.transferState >= to)
+        if (this.sendFailed || this.transferState >= to)
             return;
         this.transferState = to;
         switch (to) {
@@ -1073,6 +1076,14 @@ export class PeerTransfer extends TypedEmitter {
             ackPacket[1] = outFileId;
             await this.sendWithBackPressure(ackPacket);
         }
+    }
+    cancelLocalPairing() {
+        if (!this.localPeer)
+            return;
+        this.sendFailed = true;
+        this.sender?.stop();
+        this.dataChannel = null;
+        this.pc.close();
     }
     stopBenchmark() {
         if (!this.probe)

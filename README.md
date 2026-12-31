@@ -22,6 +22,18 @@ After setup you can reopen the app, choose files and enter a room code offline. 
 
 New links use `/?roomCode=ABCDE`. Cloudflare redirects old `/file-transfer/` links to the root and retains the query. Updates activate after all tabs running the previous version close.
 
+## Pair files by sound (experimental)
+
+After both devices have cached this version, join the same private Wi-Fi. The router can be disconnected from the internet. Keep both screens awake, disconnect headphones and place the devices about 20 cm apart at moderate speaker volume.
+
+1. On the receiver choose **Receive files → Pair by sound → Start listening**. Allow microphone access. Wait for **Listening**.
+2. On the sender choose **Send files**, select files and choose **Pair by sound → Start pairing**. Allow microphone access. The receiver replies automatically. Both devices use their microphones and speakers.
+3. Compare the safety codes in person. Confirm on each device only if they match. Save verified files as usual.
+
+If either device times out, restart on the receiver first. Try **Use audible tones** on the sender at low volume. The receiver replies in the same band. High-frequency tones can also be audible. Nearby microphones can capture setup information including local addresses. Avoid pairing in public. Microphones stop after signaling, on cancellation or timeout, or when the pairing screen is hidden.
+
+This flow exchanges a compact data-channel offer and answer with UDP host candidates over sound. Each packet fits within 140 bytes. Rool prioritizes higher ICE priorities when not all addresses fit. Direct LAN connectivity is required. Isolated guest Wi-Fi, filtered mDNS or unavailable local candidates can prevent a connection. Only signaling uses sound. The primary and parallel WebRTC channels use no external ICE servers. Files follow the regular encrypted transfer and verification path. If the link drops, start a new pairing. Cloud room recovery is unavailable in this mode. Chat and games still use online signaling.
+
 ## Sound Lab
 
 Open **Sound Lab** in the footer or visit `/?sound` on both devices. Once both have cached this version, you can test in airplane mode. This experiment broadcasts short unencrypted text to nearby microphones. Avoid private information. Existing room setup and WebRTC signaling are unchanged.
@@ -43,7 +55,7 @@ The bundled [ggwave 0.4.0](https://www.npmjs.com/package/ggwave/v/0.4.0) browser
 
 Either device can pause an individual file or the whole transfer. Resume each pause on the device that requested it. Chunks already on the wire can still arrive.
 
-Hiding an active transfer suspends the sender. Reopen the same tab or app on both devices with internet access. They rejoin the same Durable Object room and negotiate a new WebRTC channel using signed connection descriptions. The transfer keeps its workers and received-chunk bitmap, then checks for missing chunks before verification. Manual pauses stay in effect.
+For room-code transfers, hiding an active transfer suspends the sender. Reopen the same tab or app on both devices with internet access. They rejoin the same Durable Object room and negotiate a new WebRTC channel using signed connection descriptions. The transfer keeps its workers and received-chunk bitmap, then checks for missing chunks before verification. Manual pauses stay in effect.
 
 Both devices must have this version. Recovery requires the original running sessions, including their in-memory keys. A reload, force-quit or OS eviction requires pairing again. Use **End transfer** to leave a transfer if the other device cannot return.
 
