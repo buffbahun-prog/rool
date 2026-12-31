@@ -50,6 +50,25 @@
       <div class="rallyNav"><a id="gameExit" href="/?games" hidden>← Exit to games</a><button hidden id="gameMusic" aria-pressed="true">Music on</button></div>
       <div id="gameMenu">
         <h1>Games<span>.</span></h1>
+        <form id="padForm" class="joinBox">
+          <label for="padCode">On your phone? Enter a player code or link.</label>
+          <div class="codeRow">
+            <input id="padCode" class="pin" placeholder="ABCDE" required pattern="[a-zA-Z0-9]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button class="primary" id="joinPad">Connect</button>
+          </div>
+          <p role="status" id="joinStatus"></p>
+        </form>
+        <article class="gameCard">
+          <div class="orbitPoster"><canvas id="orbitPoster" width="1500" height="900" aria-hidden="true"></canvas></div>
+          <div class="gameOptions">
+            <h2>Orbit <em>Rally</em></h2>
+            <p>Defend half a sphere. Tilt in any direction to cover the gold dot. After a return, your side bounces automatically until the other side plays.</p>
+            <div class="modeGrid">
+              <button id="orbitSolo"><strong>Solo</strong>1 phone · Auto wall</button>
+              <button id="orbitVersus"><strong>Versus</strong>2 phones · Head to head</button>
+            </div>
+          </div>
+        </article>
         <article class="gameCard">
           <div class="gamePoster">
             <svg viewBox="0 0 400 300" aria-hidden="true">
@@ -68,19 +87,11 @@
               <button id="solo"><strong>Solo</strong>1 phone · Against the wall</button>
               <button id="versus"><strong>Versus</strong>2 phones · Head to head</button>
             </div>
-            <form id="padForm" class="joinBox">
-              <label for="padCode">On your phone? Enter a player code or link.</label>
-              <div class="codeRow">
-                <input id="padCode" class="pin" placeholder="ABCDE" required pattern="[a-zA-Z0-9]{5}" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false">
-                <button class="primary" id="joinPad">Connect</button>
-              </div>
-              <p role="status" id="joinStatus"></p>
-            </form>
           </div>
         </article>
       </div>
       <div id="court" hidden>
-        <div class="scoreStrip"><h2>Tilt <em>Rally</em></h2><span id="score">Rally 0</span><span id="best">Best 0</span></div>
+        <div class="scoreStrip"><h2 id="gameTitle">Tilt <em>Rally</em></h2><span id="score">Rally 0</span><span id="best">Best 0</span></div>
         <div id="players"></div>
         <div class="arena">
           <canvas id="field" width="1500" height="900" aria-label="Tilt Rally court"></canvas>
@@ -106,6 +117,7 @@
             <span id="padState" role="status">Connecting…</span>
           </div>
           <div class="steering">
+            <canvas id="orbitMap" width="400" height="400" aria-label="Your hemisphere. Cover the gold dot with your paddle until the dot turns green." hidden></canvas>
             <div id="gauge" aria-hidden="true"><span></span></div>
             <input id="touchAxis" type="range" aria-label="Steer paddle" min="-100" max="100" value="0" hidden>
             <p id="motionHelp">Hold your phone flat, screen up, then enable tilt.</p>

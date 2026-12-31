@@ -277,7 +277,11 @@ section#rally { --blue: #5fddff; max-width: 960px; border: 0; padding: 0 }
 .modeGrid button { flex: 1; align-self: stretch; text-align: left; padding: 20px; border-top: 3px solid var(--red); font-size: .9rem }
 .modeGrid button + button { border-top-color: var(--blue) }
 .modeGrid strong { display: block; font: 2rem Anton, sans-serif; text-transform: uppercase }
-#padForm { border-top: 1px solid var(--line); padding-top: 24px }
+#padForm { max-width: 520px; margin-bottom: 24px }
+.gameCard + .gameCard { margin-top: 20px }
+.orbitPoster { display: grid; place-items: center; overflow: hidden; background: #080a13 }
+#orbitPoster { width: 146%; max-width: none; min-width: 0; grid-area: 1 / 1 }
+#orbitMap { display: block; width: min(100%, 51dvh, 320px); height: auto; margin: auto; touch-action: none; cursor: crosshair }
 #gamePause { margin-top: 8px }
 .playing :is(header, footer) { display: none }
 .playing #offline { margin: 0 }
@@ -400,19 +404,19 @@ body:not(.inChat) #clipboard:has(#clipSetup[hidden]) { text-align: center }
 .gameOptions { min-width: 0; padding: clamp(16px, 3vw, 36px) }
 .gameOptions h2 { margin-bottom: 10px; font-size: clamp(2.2rem, 5vw, 4rem) }
 .gameOptions p { margin: 8px 0 }
-.invited .gameCard { display: block; max-width: 520px; margin: auto }
-.invited :is(.gamePoster, .modeGrid, .gameOptions > p, h1) { display: none }
-.invited #padForm { margin-top: 20px }
+.invited :is(.gameCard,h1) { display: none }
+.invited #padForm { margin: 32px auto }
 
 @media (max-width: 840px) {
   header { flex-wrap: wrap; padding: 16px 0; gap: 14px }
   nav { order: 1; width: 100% }
   nav a { padding: 0 4px; font-size: .94rem; gap: 6px }
-  .gameCard { grid-template-columns: 1fr }
+  .gameCard { grid-template-columns: minmax(0,1fr) }
   .gamePoster svg { height: 150px }
   .gameOptions { display: flex; flex-direction: column }
   .gameOptions p { margin: 0 }
-  #padForm { border-top: 0; padding-top: 16px; order: 1 }
+  #orbitPoster { height: 160px; width: auto }
+  .orbitPoster { background: radial-gradient(ellipse at center, #1e2943, #080a13 65%) }
   .modeGrid { order: 2; border-top: 1px solid var(--line); margin: 18px 0 0; padding-top: 18px }
   .modeGrid button { padding: 10px; min-height: 54px }
   #joinStatus:not(:empty) { margin-top: 8px }

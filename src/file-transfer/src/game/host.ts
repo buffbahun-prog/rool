@@ -1,3 +1,5 @@
+import { Orbit, compass } from "./orbit";
+import { globe } from "./globe";
 import { ReadyGate } from "./ready";
 import { Rally, step, tilt } from "./engine";
 import { colors, renderer } from "./court";
@@ -8,12 +10,17 @@ const el = (id: string) => document.getElementById(id)!;
 const names = ["P1 · Bottom", "P2 · Top"];
 const buttons = (id: string) => el(id) as HTMLButtonElement;
 
-export function host(count: 1 | 2) {
-    const game = new Rally(count);
+export function host(count: 1 | 2, orbit = false) {
+    const game = orbit ? new Orbit(count) : new Rally(count);
+    const field = el("field") as HTMLCanvasElement;
+    if (orbit) {
+        el("gameTitle").firstChild!.textContent = "Orbit ";
+        field.setAttribute("aria-label", "Orbit Rally spherical court");
+    }
     const music = soundtrack(buttons("gameMusic"));
     const cues = [new PadCues(), new PadCues()];
-    const draw = renderer(el("field") as HTMLCanvasElement, game);
-    const axes = [0,0];
+    const draw = game instanceof Orbit ? globe(field, game) : renderer(field, game);
+    const axes = [0,0,0,0];
     const seen = [0,0];
     const links: PadLink[] = [];
     const slots: HTMLElement[] = [];
@@ -47,7 +54,11 @@ export function host(count: 1 | 2) {
 
     function sendState(i: number) {
         const status = ready(i) ? notice() : "Choose a control";
-        const extra = [++serial, gate.ticket(i), roundAction(), gate.voted(i), count];
+        const extra: unknown[] = [++serial, gate.ticket(i), roundAction(), gate.voted(i), count];
+        if (game instanceof Orbit) {
+            const aim = game.defending === i && game.missed === null ? game.target : null;
+            extra.push("orbit", aim ? compass(aim).map(v => Math.round(v*10000)) : null);
+        }
         links[i].send(cues[i].packet(i, status, performance.now(), extra));
     }
 
@@ -87,7 +98,7 @@ export function host(count: 1 | 2) {
         gate.reset(i);
         cues[i].clear();
         links[i]?.close();
-        seen[i] = axes[i] = 0;
+        seen[i] = axes[i] = axes[i+2] = 0;
         const slot = slots[i];
         const name = document.createElement("b");
         name.textContent = names[i];
@@ -98,9 +109,10 @@ export function host(count: 1 | 2) {
         action.onclick = () => pair(i);
         slot.replaceChildren(name, label, action);
         let last = -1;
+        let openedAt = 0;
         function lost() {
             if (links[i] !== link) return;
-            seen[i] = axes[i] = 0;
+            seen[i] = axes[i] = axes[i+2] = 0;
             gate.reset(i);
             label.textContent = "Offline";
             action.textContent = "New code";
@@ -108,6 +120,7 @@ export function host(count: 1 | 2) {
             sync();
         }
         const link = links[i] = new PadLink(() => {
+            openedAt = performance.now();
             label.textContent = "Connected";
             action.textContent = "Replace";
             action.onclick = () => pair(i);
@@ -116,12 +129,18 @@ export function host(count: 1 | 2) {
             if (links[i] !== link) return;
             let data;
             try { data = JSON.parse(raw); } catch { return; }
-            if (!Array.isArray(data) || data.length !== 4) return;
-            const [seq, kind, value, ticket] = data;
+            if (!Array.isArray(data) || (data.length !== 4 && data.length !== 5)) return;
+            const [seq, kind, value, ticket, forward = 0] = data;
+            if (!Number.isFinite(forward)) return;
+            if (orbit && data.length < 5) {
+                if (performance.now() - openedAt > 1500 && last === -1) label.textContent = "Update phone";
+                return;
+            }
             if (!Number.isSafeInteger(seq) || seq <= last || !Number.isFinite(value)) return;
             if (kind === "tilt") axes[i] = tilt(value);
             else if (kind === "touch") axes[i] = Math.max(-1, Math.min(1, value));
             else if (kind !== "idle") return;
+            if (orbit) axes[i+2] = kind === "tilt" ? tilt(forward) : Math.max(-1,Math.min(1,forward));
             last = seq;
             const before = ready(i);
             seen[i] = kind === "idle" ? 0 : performance.now();
@@ -166,7 +185,7 @@ export function host(count: 1 | 2) {
         if (state === "playing" && !allReady()) sync();
         remaining += Math.max(0, Math.min(.08, (now - last) / 1000));
         last = now;
-        const prev = game.hits;
+        const prev = game instanceof Orbit ? game.contacts : game.hits;
         while (remaining >= step) {
             const event = game.tick(axes, state === "playing");
             if (event) {
@@ -185,7 +204,7 @@ export function host(count: 1 | 2) {
         if (state === "playing" && game.missed !== null) {
             state = "over";
             sync();
-        } else if (game.hits !== prev) sync();
+        } else if ((game instanceof Orbit ? game.contacts : game.hits) !== prev) sync();
         draw(state === "playing");
         requestAnimationFrame(frame);
     }
