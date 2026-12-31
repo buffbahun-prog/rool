@@ -1,6 +1,6 @@
 import { destination } from "./invitation.js";
 const page = destination(new URLSearchParams(location.search));
-export const buildId = "f5b194";
+export const buildId = "1507af";
 const ready = document.getElementById("ready");
 const install = document.getElementById("install");
 const notice = document.getElementById("offline");

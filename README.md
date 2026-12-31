@@ -26,7 +26,7 @@ New links use `/?roomCode=ABCDE`. Cloudflare redirects old `/file-transfer/` lin
 
 Compare the six-character builds beside **App available offline**. If an update is waiting, finish active transfers, close all Rool tabs and installed windows, then reopen online. When pairing stalls, expand **Connection details** on both devices. A route accepted by the browser may still be unreachable. Compare checks sent, replies and incoming checks. Counts are peak observations and may miss brief attempts. Reports omit addresses, room codes and file names.
 
-If checks go unanswered, allow local network access if prompted. Try a regular code again with the laptop on the phone’s hotspot to isolate the original Wi-Fi network. For sound pairing you can also try the manual Wi-Fi address option.
+If checks go unanswered, allow local network access if prompted. Try the same transfer on a phone hotspot to isolate the original Wi-Fi network.
 
 ## Pair files by sound (experimental)
 
@@ -38,15 +38,9 @@ After both devices have cached this version, join the same private Wi-Fi. The ro
 
 If either device times out, restart on the receiver first. Try **Use audible tones** on the sender at low volume. The receiver replies in the same band. High-frequency tones can also be audible. Nearby microphones can capture setup information including local addresses. Avoid pairing in public. Microphones stop after signaling, on cancellation or timeout, or when the pairing screen is hidden.
 
-Update both devices before pairing. Older builds may reject the new route types. Only selecting **Pair by sound** loads the file-pairing codec. Regular rooms exchange the original JSON descriptions and candidates through the Durable Object, with queued candidates applied before the answer.
+Update both devices before pairing. Version 4 uses non-trickle ICE. Each browser waits for ICE gathering to complete and sends its full data-only local description in one logical message. The offer and answer retain their embedded host candidates. Sound pairing uses no room server, STUN server or TURN relay, even when online. Additional data channels stay local. Regular room-code transfers are unchanged.
 
-While online, sound pairing uses the same STUN configuration as regular transfers. Nearby microphones can capture local and public addresses. Select **Local network only** on both devices to disable external ICE servers and limit pairing to local routes. This mode is automatic when the browser reports offline. Both modes exchange signaling by sound without a room server.
-
-Sound pairing uses the regular offer, answer and ICE handlers. It encodes the data-channel description and supported UDP and TCP host routes, plus server-reflexive routes in standard mode. It batches candidates after gathering finishes or the deadline expires (10 seconds). It preserves candidate priority, foundation and extensions. Each direction uses up to eight numbered 140-byte frames with an attempt ID, error correction and a checksum. Wait for all parts. If a part is missed, restart on both devices. Oversized messages fail explicitly instead of silently dropping routes. Wi-Fi checks start after the audio reply finishes. A direct route is required. Isolated guest Wi-Fi, filtered mDNS or unavailable local candidates can prevent a connection. Only signaling uses sound. Primary and parallel channels follow the same network setting. Files follow the regular encrypted transfer and verification path. If the link drops, start a new pairing. Cloud room recovery is unavailable in this mode. Chat and games still use online signaling.
-
-Local-only pairing combines duplicate endpoints from SDP and ICE events. Sent and Received count distinct endpoints by transport and address type. If both sides report checks sent but no incoming checks or replies, try the same local-only test with the laptop connected to the phone’s hotspot.
-
-If the sender reaches the Wi-Fi check, it decoded the reply. Open **Connection details** on each device to see which step failed. The report contains counts and connection states without addresses or credentials. If local names cannot resolve, choose **Try a Wi-Fi address** on one device and enter the other device’s private IPv4 address from its Wi-Fi settings. Restart the receiver first. The hint is used locally with the ports sent by the other device. It does not change the safety check or override network isolation.
+Each description is compressed losslessly into up to 16 numbered sound frames with checksums and error correction. Incomplete or oversized descriptions fail instead of sending partial information. Both devices need a direct network route. If checks go unanswered on both ends, try a phone hotspot. If the link drops, restart pairing.
 
 ## Sound Lab
 

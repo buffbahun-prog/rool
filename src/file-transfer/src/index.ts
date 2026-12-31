@@ -4,7 +4,6 @@ import { formatFileSize, formatTimeLeft, getFileCategory } from "./utils/convert
 import { FileMetadata, PeerType, ViewPage } from "./types";
 import { SenderWS } from "../ws/sender-ws";
 import { RecieverWS } from "../ws/reciever-ws";
-import { createPeerConnection } from "./core/webrtc";
 import { PeerTransfer } from "./core/peer-transfer";
 
 const pauseToggleBtn = document.getElementById("pauseToggle")!;
@@ -937,8 +936,6 @@ function smoothProgressTo(targetAngle: number, animMap: FileProgressAnim, reset 
 }
 
 const soundDialog = document.getElementById("soundDialog") as HTMLDialogElement;
-const addressHelp = document.getElementById("addressHelp") as HTMLDetailsElement;
-const peerAddress = document.getElementById("peerAddress") as HTMLInputElement;
 const pairReport = document.getElementById("pairReport")!;
 const pairStats = document.getElementById("pairStats")!;
 const soundStart = document.getElementById("soundStart") as HTMLButtonElement;
@@ -995,8 +992,6 @@ function stopSound(reason = "") {
   document.body.classList.remove("soundSession");
   soundDialog.close();
   if (!reason) {
-    peerAddress.value = "";
-    addressHelp.open = false;
     pairReport.hidden = true;
   }
   if (reason) {
@@ -1008,20 +1003,13 @@ function stopSound(reason = "") {
 
 async function startSound() {
   if (soundAttempt || peerType === null) return;
-  const modules = await Promise.all([import("./sound/description"), import("./sound/pair")]).catch(() => null);
+  const modules = await import("./sound/pair").catch(() => null);
   if (!soundDialog.open || soundAttempt) return;
   if (!modules) {
     soundStatus.textContent = "Sound pairing unavailable. Reload Rool while online and retry.";
     return;
   }
-  const [{privateIPv4, routesFor, connectRoutes, routeSummary}, {pairBySound}] = modules;
-  const address = peerAddress.value.trim();
-  if (address && !privateIPv4(address)) {
-    addressHelp.open = true;
-    soundStatus.textContent = "Enter a private Wi-Fi address such as 192.168.1.24, or clear it to pair automatically.";
-    peerAddress.focus();
-    return;
-  }
+  const {pairBySound} = modules;
   pairReport.hidden = true;
   const attempt = soundAttempt = new AbortController();
   const sender = peerType === PeerType.Sender;
@@ -1030,8 +1018,7 @@ async function startSound() {
   soundSetup.hidden = soundStart.hidden = true;
   document.getElementById("soundCancel")!.focus();
   try {
-    const localOnly = !navigator.onLine || (document.getElementById("pairLocalOnly") as HTMLInputElement).checked;
-    const pc = localOnly ? new RTCPeerConnection({iceServers:[]}) : createPeerConnection();
+    const pc = new RTCPeerConnection({iceServers:[]});
     const peer = new PeerTransfer(peerType,sender ? fileHandles : [],undefined,undefined,pc);
     if (sender) senderWRTC = peer;
     else recieverWRTC = peer;
@@ -1040,14 +1027,11 @@ async function startSound() {
     let verifying = false;
     let checking = false;
     let reached = false;
-    let addresses = "";
-    let accepted = "pending";
     const updateNetwork = () => {
       if (!checking || verifying || attempt.signal.aborted) return;
       const ice = pc.iceConnectionState;
       reached ||= ice === "connected" || ice === "completed" || pc.connectionState === "connected";
-      pairStats.textContent = [sender ? "Reply received" : "Reply played", addresses,
-        "Accepted routes " + accepted, "ICE " + ice, "WebRTC " + pc.connectionState,
+      pairStats.textContent = [sender ? "Reply received" : "Reply played", "Complete SDP", "ICE " + ice, "WebRTC " + pc.connectionState,
         "Data transport " + (pc.sctp?.state ?? "pending")].join(" · ");
       if (reached) showSoundStatus(3,"Wi-Fi connected. Checking the secure channel…");
     };
@@ -1056,7 +1040,6 @@ async function startSound() {
       updateNetwork();
       if (verifying) return stopSound("The link closed during confirmation. Start again on both devices.");
       if (reached) return stopSound("Wi-Fi connected, but the secure channel didn’t finish. Retry on both devices.");
-      if (!address) addressHelp.open = true;
       stopSound(monitor?.failure() ?? "The connection closed. Start pairing again.");
     };
     pc.addEventListener("iceconnectionstatechange", updateNetwork, {signal:attempt.signal});
@@ -1082,17 +1065,8 @@ async function startSound() {
       else bindReceiver(peer);
       privacyPopover(value);
     });
-    let sentRoutes = "";
-    const remote = await pairBySound(peer,sender,tone.checked,showSoundStatus,attempt.signal,localOnly,
-      summary => { sentRoutes = summary; });
+    await pairBySound(peer,sender,tone.checked,showSoundStatus,attempt.signal);
     if (attempt.signal.aborted || verifying) return;
-    const routes = routesFor(remote,address);
-    const names = remote.filter(r=>r.candidate!.includes(".local ")).length;
-    const mapped = remote.filter(r=>r.candidate!.includes(" typ srflx")).length;
-    addresses = localOnly
-      ? "Local only · Sent " + sentRoutes + " · Received " + routeSummary(remote.map(r=>r.candidate!))
-      : ["Standard", (remote.length-names-mapped)+" host IP", names+" mDNS", mapped+" STUN"].join(" · ");
-    if (address) addresses += " · manual IP";
     checking = true;
     const checks = document.getElementById("pairChecks")!;
     checks.textContent = "Build " + buildId;
@@ -1101,8 +1075,7 @@ async function startSound() {
     showSoundStatus(3,"Checking Wi-Fi access… Allow local network access if asked.");
     updateNetwork();
     watchdog = window.setTimeout(failed,30000);
-    accepted = String(await connectRoutes(peer,routes));
-    updateNetwork();
+    if (pc.connectionState === "failed") failed();
   } catch (error) {
     if (attempt.signal.aborted || viewPage === ViewPage.FilesTransfer) return;
     const reason = error instanceof DOMException ?
