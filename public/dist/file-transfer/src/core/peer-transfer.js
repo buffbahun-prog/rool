@@ -277,6 +277,9 @@ export class PeerTransfer extends TypedEmitter {
         }
         else {
             channel.onopen = () => this.onUpdateTransferState(TransferState.PublicKeySend);
+            // A remote data channel may already be open when the event arrives.
+            if (this.localPeer && this.peerType === PeerType.Reciever && channel.readyState === "open")
+                this.onUpdateTransferState(TransferState.PublicKeySend);
         }
     }
     sendSnapshot() {

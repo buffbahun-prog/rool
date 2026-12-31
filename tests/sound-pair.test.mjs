@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-import {describe,readDescription} from "../public/dist/file-transfer/src/sound/description.js";
+import {describe,readDescription,connectRoutes,routesFor} from "../public/dist/file-transfer/src/sound/description.js";
 import {waveform} from "../public/dist/file-transfer/src/sound/codec.js";
 
 const fingerprint = Array.from({length:32},(_,i)=>i.toString(16).padStart(2,"0")).join(":").toUpperCase();
@@ -35,14 +35,17 @@ test("a data-only offer and answer each fit one acoustic burst with mDNS and IPv
             if(raw.length) received.push(readDescription(new Uint8Array(raw),type,0xfedcba98));
         }
         assert.equal(received.length,1);
-        const {description,session,audible:mode}=received[0];
+        const {description,candidates,session,audible:mode}=received[0];
         assert.equal(mode,audible);
         assert.equal(session,0xfedcba98);
         assert.equal(description.type,type);
         for(const line of source.sdp.split("\r\n").filter(l=>l.startsWith("a=")&&!l.startsWith("a=candidate")))
             assert.ok(description.sdp.split("\r\n").includes(line));
-        assert.ok(description.sdp.includes(mdns+" 54321 typ host"));
-        assert.ok(description.sdp.includes("192.168.1.23 54321 typ host"));
+        assert.doesNotMatch(description.sdp,/a=candidate:|a=end-of-candidates/);
+        assert.match(description.sdp,/a=ice-options:trickle/);
+        assert.ok(candidates[0].candidate.includes("192.168.1.23 54321 typ host"));
+        assert.ok(candidates[1].candidate.includes(mdns+" 54321 typ host"));
+        assert.ok(candidates.every(c=>c.usernameFragment==="o7+F" && c.sdpMid==="0" && c.sdpMLineIndex===0));
         modem.free(tx);
         modem.free(rx);
     }
@@ -65,7 +68,48 @@ test("include only supported local UDP candidates, deduplicate trickle and fail 
         assert.throws(()=>describe(fixture("offer",[host]),1,false),/local address/);
     const raw=describe(fixture("offer",[]),2,false,[host("fd00::1"),host("fd00::1"),
         host("10.0.0.2").replace("UDP","TCP"),host("10.0.0.3").replace("host","relay")]);
-    const {description}=readDescription(raw,"offer");
-    assert.match(description.sdp,/fd00::1/);
-    assert.equal(description.sdp.match(/a=candidate/g).length,1);
+    const {candidates}=readDescription(raw,"offer");
+    assert.match(candidates[0].candidate,/fd00::1/);
+    assert.equal(candidates.length,1);
+});
+
+test("a private Wi-Fi candidate survives a crowded frame even with lower ICE priority",()=>{
+    const candidates = Array.from({length:5},(_,i)=>host(i+mdns.slice(1)));
+    candidates.push(host("192.168.10.123").replace("2122260223","100"));
+    const frame=describe(fixture("offer",[]),42,false,candidates);
+    assert.ok(frame.length<=140);
+    const routes=readDescription(frame,"offer").candidates;
+    assert.match(routes[0].candidate,/192\.168\.10\.123/);
+    assert.ok(routes.length<6);
+});
+
+test("an optional private address reuses only signaled ports and keeps the originals",()=>{
+    const {candidates}=readDescription(describe(fixture(),42,false),"offer");
+    assert.equal(routesFor(candidates),candidates);
+    const routes=routesFor(candidates,"192.168.0.2");
+    assert.equal(routes.length,2);
+    assert.match(routes[0].candidate,/\.local /);
+    assert.match(routes[1].candidate,/192\.168\.0\.2 54321 typ host$/);
+    assert.equal(routes[1].usernameFragment,routes[0].usernameFragment);
+    assert.equal(routesFor(routes,"192.168.0.2").length,2);
+    for (const address of ["8.8.8.8","127.0.0.1","192.168.1.2 80","10.0.1.256","192.168.1.1\r\n"]) {
+        assert.throws(()=>routesFor(candidates,address));
+    }
+});
+
+test("route checks require stable descriptions and tolerate one rejected candidate",async()=>{
+    const {candidates}=readDescription(describe(fixture(),42,false),"offer");
+    const routes=routesFor(candidates,"10.0.0.1");
+    const seen=[];
+    const pc={localDescription:{},remoteDescription:{},signalingState:"have-remote-offer",
+        async addIceCandidate(route){
+            seen.push(route);
+            if(route.candidate.includes(".local")) throw new Error("unresolvable");
+        }};
+    await assert.rejects(connectRoutes(pc,routes),/incomplete/);
+    assert.equal(seen.length,0);
+    pc.signalingState="stable";
+    assert.equal(await connectRoutes(pc,routes),1);
+    assert.deepEqual(seen,routes);
+    await assert.rejects(connectRoutes(pc,candidates),/rejected all/);
 });
