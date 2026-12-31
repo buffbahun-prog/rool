@@ -63,7 +63,7 @@
           </div>
           <div class="gameOptions">
             <h2>Tilt <em>Rally</em></h2>
-            <p>Play on a laptop. Tilt a phone to move each paddle. One miss ends the round.</p>
+            <p>Play on a laptop. Hold each phone sideways and tilt to steer. One miss ends the round.</p>
             <div class="modeGrid">
               <button id="solo"><strong>Solo</strong>1 phone · Against the wall</button>
               <button id="versus"><strong>Versus</strong>2 phones · Head to head</button>
@@ -87,22 +87,38 @@
           <div id="gameOverlay">
             <strong id="call" role="status"></strong>
             <p id="instructions"></p>
-            <button id="serve" class="primary" hidden>Start</button>
           </div>
         </div>
         <button id="gamePause" hidden>Pause</button>
       </div>
       <div id="pad" hidden>
-        <h2 id="playerName"></h2>
-        <p id="padState" role="status">Waiting for the laptop…</p>
-        <div id="gauge" aria-hidden="true"><span></span></div>
-        <p id="motionHelp">Hold your phone flat, screen up, then enable tilt.</p>
-        <button id="tiltOn" class="primary">Enable tilt</button>
-        <button id="touchOn">Use touch instead</button>
-        <input id="touchAxis" type="range" aria-label="Steer paddle" min="-100" max="100" value="0" hidden>
-        <div class="padFeedback">
-          <label><input type="checkbox" id="padSound" checked> Sound</label>
-          <label><input type="checkbox" id="padVibration" checked> Vibration</label>
+        <div class="rotateHint">
+          <svg viewBox="0 0 64 64" width="68" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round">
+            <rect x="5" y="28" width="54" height="28" rx="5"/><path d="M51 40v4M15 20Q23 3 46 14m-2-9 3 10-10 2"/>
+          </svg>
+          <h2>Turn your phone</h2>
+          <p>Hold it sideways with the screen facing up. If the view stays vertical, turn on auto-rotate.</p>
+          <button id="rotatePad" hidden>Open in landscape</button>
+        </div>
+        <div class="padControls">
+          <div class="padHeader">
+            <h2 id="playerName"></h2>
+            <span id="padState" role="status">Connecting…</span>
+          </div>
+          <div class="steering">
+            <div id="gauge" aria-hidden="true"><span></span></div>
+            <input id="touchAxis" type="range" aria-label="Steer paddle" min="-100" max="100" value="0" hidden>
+            <p id="motionHelp">Hold your phone flat, screen up, then enable tilt.</p>
+          </div>
+          <div class="padActions">
+            <button id="serve" class="primary" hidden>Start game</button>
+            <button id="tiltOn">Enable tilt</button>
+            <button id="touchOn">Use touch instead</button>
+          </div>
+          <div class="padFeedback">
+            <label><input type="checkbox" id="padSound" checked> Sound</label>
+            <label><input type="checkbox" id="padVibration" checked> Vibration</label>
+          </div>
         </div>
       </div>
     </section>

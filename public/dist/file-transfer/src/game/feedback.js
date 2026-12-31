@@ -13,8 +13,8 @@ export class PadCues {
     clear() {
         this.cue = undefined;
     }
-    packet(player, status, now) {
-        return JSON.stringify([player, status, this.id, now < this.until ? this.cue : null]);
+    packet(player, status, now, state = []) {
+        return JSON.stringify([player, status, this.id, now < this.until ? this.cue : null, ...state]);
     }
 }
 export function cueReceiver(play) {
