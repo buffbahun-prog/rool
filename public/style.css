@@ -477,12 +477,10 @@ body.orbitHost { max-width: none; padding: 0; background: #080a13 }
   .orbitHost .rallyNav { font-size: .8rem }
 }
 
-.insideView #gameOverlay { align-content: end; padding-bottom: 12px }
-.insideView #call { font-size: clamp(1.1rem,2.2vw,2.2rem); padding: 6px 14px }
-.insideView #instructions { margin: 0; padding: 6px 12px; font-size: .92rem }
-.insideView .counting #gameOverlay { align-content: center }
-.insideView .counting #call { font-size: clamp(2rem,5vh,4rem); padding: .15em .3em }
-.insideView .counting #instructions { display:none }
+#cameraMode { background: #181d2c; color: var(--paper); border: 1px solid #454d63; border-radius: 6px; padding: 8px; font: inherit; min-height: 42px }
+.orbitHost #field { touch-action: none; cursor: grab }
+.orbitHost #field:active { cursor: grabbing }
+.orbitHost #gameOverlay { pointer-events: none }
 @media (max-width: 1020px) {
   .orbitHost .rallyNav { flex-wrap: wrap; gap: 8px }
   .orbitHost .scoreStrip h2 { display: none }

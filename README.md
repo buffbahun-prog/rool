@@ -82,9 +82,9 @@ Only normal file transfers use this scheduler. The original speed test retains i
 
 ## Orbit Rally
 
-The laptop starts inside the sphere. Two fixed 180° views face the walls and match the phone controls. In Solo, the smaller view shows the automatic wall. Use **Globe view** for an outside overview and **Inside view** to return during play.
+The laptop shows one globe. **Auto camera** frames each incoming return and settles before contact. Choose **Classic view** for the fixed camera, **High angle** or **Low angle** to see the poles, or drag the court to orbit manually. Select Auto camera to resume automatic framing. Reduced-motion users start in Classic view.
 
-The gold dot marks the required return. Cover it until it turns green. The ring closes as the ball approaches, and a ripple marks the actual impact. A pale blue ring indicates an automatic bounce. When the ball crosses the equator, the dashed path meets matching gold marks at the edges of the two views.
+The gold curve follows the sphere from the defending paddle to the target. Follow the movement arrow beside the globe using the same axes as the phone. Hold position when the target turns green. The pale dashed line shows ball flight, the shrinking ring shows time to contact and a ripple marks impact. A pale blue ring indicates an automatic bounce.
 
 Open **Games** and choose Solo or Versus on the Orbit Rally card. Connect each phone with its player code or invitation link. Turn the phone sideways, choose tilt or touch, then tap **Start game** on each phone. The same confirmation applies to rematches and resuming.
 
