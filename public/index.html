@@ -26,8 +26,8 @@
     <button id="install" hidden>Install app</button>
   </header>
   <main>
-    <p id="offline" role="status" hidden>You’re offline. Reconnect for rooms or share directly with a device nearby.</p>
-    <a id="soundLink" href="/?sound" hidden>Share by sound <span>Text or a file up to 4 KB →</span></a>
+    <p id="offline" role="status" hidden>You’re offline. Use Pair by sound in Send files or Receive files on the same Wi-Fi.</p>
+    <a id="soundLink" href="/?sound" hidden>Share by sound <span>Without Wi-Fi · Text or a file up to 4 KB →</span></a>
     <section id="transferLanding">
       <div class="city">
         <div class="hero">
@@ -297,6 +297,7 @@
       </div>
       <ul id="localFileList"></ul>
       <button id="localFileUploadNextBtn" class="primary">Create link and code</button>
+      <button class="pairOption" id="pairSend"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M2 12v4m4-8v12m4-16v20m4-14v8m4-12v16m4-13v10m4-7v4"/></svg><span>Pair by sound<small>Same Wi-Fi · No internet needed</small></span></button>
     </section>
 
     <section id="qrExchangeCard" class="hidden">
@@ -317,6 +318,7 @@
         <input id="code" maxlength="5" class="pin" type="text" placeholder="ABCDE" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="pinHelp">
         <p id="pinHelp" role="status"></p>
         <button id="roomJoinBtn" class="primary">Connect</button>
+      <button class="pairOption" id="pairReceive"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M2 12v4m4-8v12m4-16v20m4-14v8m4-12v16m4-13v10m4-7v4"/></svg><span>Pair by sound<small>Same Wi-Fi · No internet needed</small></span></button>
         <p id="infoBarR" role="status"><span id="infoBarTextR"></span></p>
       </div>
     </section>
@@ -339,12 +341,40 @@
         <p><b>Chat</b> · Start a chat and share the link. Copy any message or paste text into the composer. Each message can be up to 48 KiB.</p>
         <p><b>Games</b> · Choose a game on your laptop. Connect each phone with its own player code.</p>
         <p><b>Offline</b> · Open Share by sound on both devices to send text or a file up to 4 KB. Nearby microphones can receive it.</p>
-        <p>Room pairing requires internet access. Keep both devices awake. To install Rool, use your browser’s install option or Add to Home Screen.</p>
+        <p>Room codes require internet access. On the same Wi-Fi, use Pair by sound in Send files and Receive files. Keep both devices awake. To install Rool, use your browser’s install option or Add to Home Screen.</p>
       </details>
       <span id="ready" role="status"></span>
     </footer>
   </main>
   <div id="errorPop" role="status"></div>
+  <dialog id="nearbyDialog" aria-labelledby="nearbyTitle" aria-describedby="nearbyStatus">
+    <div class="nearbyHead"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M2 12v4m4-8v12m4-16v20m4-14v8m4-12v16m4-13v10m4-7v4"/></svg><span id="nearbyRole"></span></div>
+    <h2 id="nearbyTitle">Pair by sound</h2>
+    <div id="nearbySetup">
+      <p id="nearbyGuide"></p>
+      <p>Use the same Wi-Fi. Place the devices about 20 cm apart with speakers on and headphones disconnected.</p>
+      <label class="labCheck" id="nearbyTone"><input type="checkbox" id="nearbyAudible"> Use audible tones</label>
+      <small>Nearby microphones can hear pairing details. Files are encrypted and sent over Wi-Fi.</small>
+    </div>
+    <div id="nearbyDevice" hidden>
+      <div class="pairBeacon" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><rect x="10" y="3" width="12" height="26" rx="3"/><path d="M15 25h2M5 11q-4 5 0 10m22-10q4 5 0 10"/></svg>
+      </div>
+      <div><strong id="nearbyName"></strong><small id="nearbyState"></small></div>
+    </div>
+    <div id="nearbyActivity" hidden>
+      <ol><li>Signal</li><li>Reply</li><li>Connect</li></ol>
+      <progress id="nearbyProgress" aria-label="Current pairing step"></progress>
+      <small>Keep both screens open. The microphone turns off after pairing.</small>
+    </div>
+    <small id="nearbySelf" hidden></small>
+    <output id="nearbyCode" hidden></output>
+    <p id="nearbyStatus" role="status"></p>
+    <div class="nearbyButtons">
+      <button id="nearbyCancel">Cancel</button>
+      <button class="primary" id="nearbyAction"></button>
+    </div>
+  </dialog>
   <div id="privacyPopover" popover="manual" role="dialog" aria-labelledby="verify">
     <h2 id="verify">Compare codes</h2>
     <p>Continue only if both devices show this safety code.</p>

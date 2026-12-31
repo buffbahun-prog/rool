@@ -524,3 +524,39 @@ section#soundLab { max-width: 100%; display: grid; grid-template-columns: 1.12fr
   .labIntro p { margin: 10px 0 14px; font-size: 1rem }
   .labTabs { margin-bottom: 12px }
 }
+
+/* Nearby file pairing */
+.pairOption, .nearbyHead { display: flex; align-items: center; gap: 14px }
+.pairOption { width: 100%; justify-content: center; text-align: left; margin: 12px 0 }
+.pairOption small { display: block; font-size: .85rem; font-weight: 400; color: var(--muted) }
+.pairOption svg, .nearbyHead svg { width: 28px; height: 28px; stroke: var(--red); fill: none; stroke-width: 2; stroke-linecap: round }
+#localCardFileUpload:not(.has-file) .pairOption,
+.offlineFiles #localFileUploadNextBtn,
+.offlineFiles #scanQrCard:not(:has(#roomJoinBtn[data-busy=true])) > :is(label,#code,#pinHelp,#roomJoinBtn) { display: none }
+.offlineFiles .pairOption { background: var(--red); color: var(--ink); border-color: transparent }
+.offlineFiles .pairOption small, .offlineFiles .pairOption svg { color: inherit; stroke: currentColor }
+#nearbyDialog { width: min(92%, 440px); max-height: 92dvh; padding: clamp(18px,5vw,30px); color: var(--paper); background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 14px }
+#nearbyDialog::backdrop { background: #08080ddd }
+.nearbyHead { color: var(--muted); font: bold .8rem monospace; letter-spacing: .1em; text-transform: uppercase; margin-bottom: 12px }
+#nearbyTitle { font-size: 2.35rem; margin-bottom: 12px }
+#nearbyDialog p { margin: 12px 0 }
+#nearbyDialog small { display: block; color: var(--muted); margin-top: 10px }
+#nearbyDialog :is(#nearbyGuide,#nearbyStatus) { color: var(--paper); font-weight: 600 }
+#nearbyStatus:empty { display: none }
+#nearbyActivity ol { list-style: none; display: flex; justify-content: space-between; padding: 0; color: var(--muted) }
+#nearbyActivity [aria-current] { color: #73f2b4; font-weight: bold }
+#nearbyProgress, #nearbyCancel { width: 100%; accent-color: #73f2b4 }
+#nearbyCode { display: block; padding: 14px 6px; text-align: center; background: var(--ink); color: #73f2b4; font: bold clamp(1.4rem,7vw,2rem) monospace; letter-spacing: .1em; overflow-wrap: anywhere; border-radius: 8px }
+#nearbyDevice { display: flex; align-items: center; gap: 20px; padding: 18px; background: var(--ink); border-radius: 12px; margin: 12px 0 }
+#nearbyDevice small { margin: 2px 0 0; font-size: .875rem }
+.pairBeacon { width: 46px; height: 46px; flex: none; display: grid; place-items: center; color: var(--red); border-radius: 50%; background: #ff513b1c; position: relative }
+.pairBeacon svg { width: 30px; stroke: currentColor; stroke-width: 1.8; fill: none; stroke-linecap: round }
+#nearbyDevice.found .pairBeacon { color: #73f2b4; background: #73f2b414 }
+@media (prefers-reduced-motion: no-preference) {
+  #nearbyDevice:not(.found) .pairBeacon::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1px solid currentColor; animation: nearbyPulse 1.6s ease-out infinite }
+  @keyframes nearbyPulse { from { opacity: .85 } to { opacity: 0; transform: scale(1.55) } }
+}
+#nearbySelf { margin-bottom: 12px }
+.nearbyButtons { display: flex; margin-top: 20px; gap: 10px }
+.nearbyButtons button { flex: 1; margin: 0; padding: 12px 6px }
+.nearbyButtons .primary { flex: 1.5 }
