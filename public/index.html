@@ -26,7 +26,8 @@
     <button id="install" hidden>Install app</button>
   </header>
   <main>
-    <p id="offline" role="status" hidden>You're offline. On the same Wi-Fi, choose Pair by sound to transfer files.</p>
+    <p id="offline" role="status" hidden>You’re offline. Reconnect for rooms or share directly with a device nearby.</p>
+    <a id="soundLink" href="/?sound" hidden>Share by sound <span>Text or a file up to 4 KB →</span></a>
     <section id="transferLanding">
       <div class="city">
         <div class="hero">
@@ -41,7 +42,7 @@
         </button>
         <button id="recieveFileLocal">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v13m-6-6 6 6 6-6M4 15v5h16v-5"/></svg>
-          <strong>Receive files</strong><span>Use a code, link or sound</span>
+          <strong>Receive files</strong><span>Enter a code or paste a link</span>
         </button>
       </div>
     </section>
@@ -202,8 +203,8 @@
 
     <section id="soundLab" hidden aria-labelledby="soundTitle">
       <div class="labIntro">
-        <h1 id="soundTitle">Sound lab<span>.</span></h1>
-        <p>Send a short message through sound. No internet or Wi-Fi needed.</p>
+        <h1 id="soundTitle">Share by sound<span>.</span></h1>
+        <p>Place both devices about 20 cm apart. Keep the screens awake and headphones disconnected.</p>
         <div class="scope" aria-hidden="true">
           <canvas id="soundWave" width="900" height="230"></canvas>
           <span id="signalLabel">Mic off</span><span id="signalTime"></span>
@@ -214,27 +215,24 @@
           <button id="labListen" aria-pressed="true">Listen</button>
           <button id="labSend" aria-pressed="false">Send</button>
         </div>
-        <div id="listenHelp">
-          <p>Start listening here. On the other device, open Sound Lab and choose <b>Send</b>.</p>
-          <p>Keep the devices about 20 cm apart.</p>
-        </div>
+        <p id="listenHelp">Start listening here, then tap Send on the other device. The microphone stops after one item or 30 seconds without a signal.</p>
         <div id="sendFields" hidden>
-          <label for="labText">Test message <small id="labBytes"></small></label>
-          <input type="text" id="labText" autocomplete="off" spellcheck="false" value="Hello Rool" aria-describedby="labBytes">
+          <label for="labText">Text <small id="labBytes"></small></label>
+          <textarea id="labText" rows="3" autocomplete="off" spellcheck="false" placeholder="Type or paste text" aria-describedby="labBytes"></textarea>
+          <input id="soundFile" type="file" hidden>
+          <button id="chooseSoundFile">Or choose a file · 4 KB max</button>
+          <p id="soundFilename" dir="auto"></p>
           <label class="labCheck"><input type="checkbox" id="labAudible"> Use audible tones</label>
-          <p id="bandHelp">High frequencies may be audible. Use a moderate speaker volume.</p>
+          <p id="bandHelp"></p>
+          <p id="estimate"></p>
         </div>
+        <p id="labHint">Anyone nearby can receive this unencrypted sound. Avoid private information and only open files you trust.</p>
         <div role="status" id="labStatus"></div>
+        <progress id="labProgress" aria-label="Transfer progress" hidden></progress>
         <output hidden id="labResult" dir="auto"></output>
+        <button id="labCopy" hidden>Copy text</button>
+        <button id="labSave" hidden>Save file</button>
         <button class="primary" id="labAction">Start listening</button>
-        <small id="labHint">Mic turns off after one message or 30 seconds. Audio stays on this device.</small>
-        <details id="labStats">
-          <summary>Test details</summary>
-          <p id="labReading">Run a test to see signal details.</p>
-          <p id="labLevels"></p>
-          <p id="labTotals"></p>
-          <p>Compare both modes at different distances. Try a quiet room first, then add background noise. This test sends text only. It doesn’t connect devices.</p>
-        </details>
       </div>
     </section>
 
@@ -299,17 +297,10 @@
       </div>
       <ul id="localFileList"></ul>
       <button id="localFileUploadNextBtn" class="primary">Create link and code</button>
-      <button class="soundChoice" id="soundSend">Pair by sound <span>Same Wi-Fi · No internet needed</span></button>
-      <details id="connectionTest">
-        <summary>Connection test</summary>
-        <p>Use a regular file code without a STUN server. Keep both devices online and on the same Wi-Fi. The receiver joins as usual.</p>
-        <button id="testRoom">Test without STUN</button>
-      </details>
     </section>
 
     <section id="qrExchangeCard" class="hidden">
       <button id="qrExchangeBackBtn" class="back">← Back</button>
-      <p id="testStatus" role="status" hidden></p>
       <div id="showQrCard" class="hidden">
         <h2>Share files</h2>
         <p>On the other device, open the link or enter this code in Receive files.</p>
@@ -326,26 +317,14 @@
         <input id="code" maxlength="5" class="pin" type="text" placeholder="ABCDE" autocomplete="off" spellcheck="false" autocapitalize="characters" aria-describedby="pinHelp">
         <p id="pinHelp" role="status"></p>
         <button id="roomJoinBtn" class="primary">Connect</button>
-        <button class="soundChoice" id="soundReceive">Pair by sound <span>Same Wi-Fi · No internet needed</span></button>
         <p id="infoBarR" role="status"><span id="infoBarTextR"></span></p>
       </div>
-      <details id="roomReport" hidden>
-        <summary>Connection details</summary>
-        <p id="roomStats"></p>
-      </details>
     </section>
 
     <section id="localCardFileTransfer" class="hidden">
       <button id="transferCancleBtn" class="back">End transfer</button>
       <h2 id="transferTitle">File transfer</h2>
       <p id="transferHint" role="status"></p>
-      <details id="transferRoute" hidden>
-        <summary>Connection details</summary>
-        <pre id="routeSnapshot">Reading the selected route…</pre>
-        <p>May include IP addresses and ports. Share privately.</p>
-        <button id="copyRoute" disabled>Copy details</button>
-        <button id="refreshRoute">Refresh</button>
-      </details>
       <p id="recoveryStatus" role="status"></p>
       <p id="peerPauseBar" role="status"><span id="peerPauseText"></span></p>
       <button id="pauseToggle">Pause all</button>
@@ -353,48 +332,21 @@
       <button id="downloadBtn" class="primary">Save selected</button>
     </section>
     <footer>
-      <a id="soundLink" href="/?sound">Sound Lab</a>
       <a id="speedLink" href="/?benchmark">Speed test</a>
       <details id="help">
         <summary>Help</summary>
         <p><b>Files</b> · Select files and create a link. Open it on the receiving device or enter the code under Receive files. Check the safety code together, then save the files.</p>
         <p><b>Chat</b> · Start a chat and share the link. Copy any message or paste text into the composer. Each message can be up to 48 KiB.</p>
         <p><b>Games</b> · Choose a game on your laptop. Connect each phone with its own player code.</p>
-        <p>Pairing requires internet access. Keep both devices awake. To install Rool, use your browser’s install option or Add to Home Screen.</p>
+        <p><b>Offline</b> · Open Share by sound on both devices to send text or a file up to 4 KB. Nearby microphones can receive it.</p>
+        <p>Room pairing requires internet access. Keep both devices awake. To install Rool, use your browser’s install option or Add to Home Screen.</p>
       </details>
       <span id="ready" role="status"></span>
     </footer>
   </main>
   <div id="errorPop" role="status"></div>
-  <dialog id="soundDialog" aria-labelledby="pairTitle">
-    <h2 id="pairTitle">Pair by sound</h2>
-    <p id="appUpdate" role="status" hidden></p>
-    <div id="soundSetup">
-      <p>Connect both devices to the same Wi-Fi. Keep them about 20 cm apart with speakers on and headphones disconnected.</p>
-      <p id="soundInstructions"></p>
-      <label id="toneChoice" class="labCheck"><input type="checkbox" id="pairAudible"> Use audible tones</label>
-      <p class="soundNote">No internet needed. Nearby microphones can hear connection details. Compare safety codes before sharing.</p>
-    </div>
-    <div id="soundSteps" hidden>
-      <ol><li>Send</li><li>Reply</li><li>Connect</li></ol>
-      <progress id="soundProgress" aria-label="Pairing step"></progress>
-      <p>Keep both screens open and the devices close.</p>
-    </div>
-    <p id="soundStatus" role="status"></p>
-    <button class="primary" id="soundStart">Start pairing</button>
-    <button id="soundCancel">Cancel</button>
-    <section id="soundDiagnostics" hidden>
-      <p class="soundNote">Logs include IP addresses and ports. Save both devices’ logs before retrying. Share privately.</p>
-      <div><button id="soundCopy">Copy log</button><button id="soundSave">Save .txt</button></div>
-      <span id="soundFeedback" role="status"></span>
-      <details id="soundDetails"><summary>View log snapshot</summary>
-        <textarea id="soundLog" readonly spellcheck="false" aria-label="Sound pairing log"></textarea>
-      </details>
-    </section>
-  </dialog>
   <div id="privacyPopover" popover="manual" role="dialog" aria-labelledby="verify">
     <h2 id="verify">Compare codes</h2>
-    <p id="testSuccess" hidden>Connected without a STUN server. The connection test passed.</p>
     <p>Continue only if both devices show this safety code.</p>
     <output id="safetyNum"></output>
     <details><summary>More options</summary>

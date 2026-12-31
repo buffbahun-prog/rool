@@ -8,11 +8,10 @@ const ACK = 2;
 // Extra connections carry only existing encrypted chunks. Negotiate them
 // inside the established channel, never through a second room.
 export class ParallelTransfer {
-    constructor(main, sending, receive, localOnly = false) {
+    constructor(main, sending, receive) {
         this.main = main;
         this.sending = sending;
         this.receive = receive;
-        this.localOnly = localOnly;
         this.lanes = new Map();
         this.stopped = false;
         this.cursor = 0;
@@ -40,7 +39,7 @@ export class ParallelTransfer {
     open(id) {
         let pc;
         try {
-            pc = this.localOnly ? new RTCPeerConnection({ iceServers: [] }) : createPeerConnection();
+            pc = createPeerConnection();
             const channel = pc.createDataChannel("rool-data", { negotiated: true, id: 0, ordered: true });
             const lane = { pc, channel, files: new Set(), barriers: new Map(),
                 pending: Promise.resolve() };
