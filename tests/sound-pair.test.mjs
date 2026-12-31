@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import vm from "node:vm";
-import {describe,reader,routeCounts} from "../public/dist/file-transfer/src/sound/description.js";
+import {describe,reader} from "../public/dist/file-transfer/src/sound/description.js";
 import {waveform} from "../public/dist/file-transfer/src/sound/codec.js";
 
 const fingerprint = Array.from({length:32},(_,i)=>i.toString(16).padStart(2,"0")).join(":").toUpperCase();
@@ -118,12 +118,6 @@ test("a v4 frame cannot start a v5 session",()=>{
         frame[1]=52;
         assert.equal(read(frame),undefined);
     }
-});
-
-test("sound pairing reports route types without disclosing network details",()=>{
-    const source=fixture("answer",["192.168.1.7",mdns,"fd00::1"]);
-    source.sdp+=host("10.0.0.2").replace("UDP","tcp")+" tcptype active\r\n";
-    assert.equal(routeCounts(source.sdp),"1 IPv4, 1 IPv6, 1 mDNS, 1 TCP");
 });
 
 test("full numeric identifiers and repeated addresses round-trip exactly",()=>{

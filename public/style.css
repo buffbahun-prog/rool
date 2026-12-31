@@ -534,4 +534,3 @@ section#soundLab { max-width: 100%; display: grid; grid-template-columns: 1.12fr
 #soundSteps ol { display: flex; justify-content: space-between; padding: 0; list-style: none; color: var(--muted) }
 #soundSteps li[aria-current] { color: #73f2b4; font-weight: 700 }
 #soundProgress { accent-color: #73f2b4 }
-#pairStats { overflow-wrap: anywhere }

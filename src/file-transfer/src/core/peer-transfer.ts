@@ -35,11 +35,11 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
   private parallelEnabled = false;
 
   private enableParallel() {
-    if (this.probe || this.parallel || !this.dataChannel || !this.fileMetadataList ||
+    if (this.localPeer || this.probe || this.parallel || !this.dataChannel || !this.fileMetadataList ||
         this.fileMetadataList.reduce((size, file) => size + file.fileSize, 0) < 16 * 1024 * 1024) return;
     this.parallelEnabled = true;
     this.parallel = new ParallelTransfer(this.dataChannel, this.peerType === PeerType.Sender,
-        packet => void this.onRecieveData(packet), this.localPeer?.getConfiguration().iceServers?.length === 0);
+        packet => void this.onRecieveData(packet));
   }
 
   private stopParallel() {
@@ -125,6 +125,22 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
     this.remoteTransferPause = false;
 
     this.speedCalc = new SpeedCalculator();
+  }
+
+  // Sound owns negotiation. Only install the encrypted transfer protocol here.
+  async prepareLocalChannel() {
+    if (!this.localPeer) throw new Error("Missing local connection.");
+    this.localEncKeys = await generateEncryptionKeyPair();
+    this.localSigKeys = await generateSigningKeyPair();
+    if (this.sendFailed) throw new Error("Pairing stopped.");
+    if (this.peerType === PeerType.Sender) {
+      this.dataChannelEvents();
+    } else {
+      this.pc.ondatachannel = ({channel}) => {
+        this.dataChannel = channel;
+        this.dataChannelEvents();
+      };
+    }
   }
 
   async initWRTC() {
