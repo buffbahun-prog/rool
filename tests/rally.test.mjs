@@ -126,3 +126,44 @@ test("feedback stays local to each player and ignores duplicate, stale and expir
     sync(1000);
     assert.deepEqual(effects[1], ["loss", "hit"]);
 });
+
+import { ReadyGate } from "../public/dist/file-transfer/src/game/ready.js";
+
+test("solo starts on one tap and requires a new tap for the rematch", () => {
+    const gate = new ReadyGate(1);
+    assert.equal(gate.complete, false);
+    const first = gate.ticket(0);
+    assert.ok(gate.accept(0, first));
+    assert.ok(gate.complete);
+    gate.advance();
+    assert.equal(gate.accept(0, first), false);
+    assert.equal(gate.complete, false);
+    assert.ok(gate.accept(0, gate.ticket(0)));
+    assert.ok(gate.complete);
+});
+
+test("both phones confirm each round independently, even after duplicate and delayed packets", () => {
+    const gate = new ReadyGate(2);
+    for (const first of [1, 0]) {
+        const other = 1 - first;
+        const ticket = gate.ticket(first);
+        assert.ok(gate.accept(first, ticket));
+        assert.equal(gate.accept(first, ticket), false);
+        assert.equal(gate.accept(other, ticket - 1), false);
+        assert.equal(gate.complete, false);
+        gate.reset(first);
+        assert.equal(gate.accept(first, ticket), false);
+        assert.ok(gate.accept(other, gate.ticket(other)));
+        assert.equal(gate.complete, false);
+        assert.ok(gate.accept(first, gate.ticket(first)));
+        assert.ok(gate.complete);
+        gate.advance();
+        assert.equal(gate.complete, false);
+    }
+});
+
+test("landscape roll ignores the short axis and reverses when the phone flips", () => {
+    assert.ok(Math.abs(roll(0, 35, 90)) < 0.001);
+    assert.ok(Math.abs(roll(18, 35, 90) - 18) < 0.001);
+    assert.ok(Math.abs(roll(-18, 35, -90) - 18) < 0.001);
+});

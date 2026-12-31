@@ -86,9 +86,9 @@ Open **Games** on the laptop or visit `/?games`. Existing `/?rally` links still 
 
 The host plays an original electronic loop during countdown and play. Use **Music on** to mute it. Each phone plays a short ping and vibrates when its own paddle returns the ball. Only the player who misses gets the falling tone and double buzz. Sound and vibration are independent controller settings. Vibration requires browser and device support.
 
-Hold the phone nearly flat with the screen facing up. Tap **Enable tilt** and allow orientation access if prompted. Tilt left or right to move across the court. Use **Recenter** to reset neutral, or use the slider if motion is unavailable. Serve from the laptop once everyone is ready.
+Turn the phone sideways in either direction and hold it nearly flat with the screen facing up. Enable auto-rotate or use **Open in landscape** where supported. Tap **Enable tilt** and allow orientation access if prompted. Tilt left or right to move across the court. Use **Recenter** to reset neutral, or use the slider if motion is unavailable. Tap **Start game** on the phone. In Versus, both phones must confirm before each countdown, including **Play again** and **Resume**. The laptop can pause the rally.
 
 - **Solo** controls the bottom paddle. The far wall always returns the ball. Try to beat your best rally before missing a return.
-- **Versus** gives P1 the bottom paddle and P2 the top. Both players tilt in the direction they want the paddle to move on the laptop. The first miss loses. Select **Play again** for a rematch.
+- **Versus** gives P1 the bottom paddle and P2 the top. Both players tilt in the direction they want the paddle to move on the laptop. The first miss loses. Tap **Play again** on both phones for a rematch.
 - The laptop simulates the ball and paddles at 120 fixed steps per second. Hits accelerate the ball up to a speed cap. The contact point and paddle movement affect the return angle.
 - Each phone sends a calibrated tilt angle or touch position over a dedicated WebRTC data channel. The existing room service handles pairing. Internet is required to pair, and phone motion access requires a supported browser and secure context. Keep the screens awake. If a controller stops responding the laptop pauses. Return to the controller and resume, or select **New code** or **Replace** to pair just that player again.

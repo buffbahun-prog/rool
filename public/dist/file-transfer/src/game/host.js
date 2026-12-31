@@ -1,3 +1,4 @@
+import { ReadyGate } from "./ready.js";
 import { Rally, step, tilt } from "./engine.js";
 import { colors, renderer } from "./court.js";
 import { PadCues, soundtrack } from "./feedback.js";
@@ -16,7 +17,9 @@ export function host(count) {
     const slots = [];
     const labels = [];
     const codes = new Set();
-    const start = buttons("serve"), pause = buttons("gamePause");
+    const gate = new ReadyGate(count);
+    let serial = 0;
+    const pause = buttons("gamePause");
     let state = "waiting";
     let best = 0, deadline = 0, round = 0;
     let running = true;
@@ -36,9 +39,35 @@ export function host(count) {
             return "Rally " + game.hits;
         return allReady() ? "Ready" : "Pair your " + (count === 1 ? "phone" : "phones");
     }
+    function roundAction() {
+        if (state === "waiting")
+            return "Start game";
+        if (state === "over")
+            return "Play again";
+        if (state === "paused")
+            return "Resume";
+        return "";
+    }
+    function sendState(i) {
+        const status = ready(i) ? notice() : "Choose a control";
+        const extra = [++serial, gate.ticket(i), roundAction(), gate.voted(i), count];
+        links[i].send(cues[i].packet(i, status, performance.now(), extra));
+    }
     function sync() {
+        links.forEach((_, i) => {
+            if (!ready(i) && gate.voted(i))
+                gate.reset(i);
+        });
         if ((state === "playing" || state === "countdown") && (!allReady() || document.hidden))
             state = "paused";
+        if (roundAction() && gate.complete && allReady() && !document.hidden) {
+            gate.advance();
+            if (state !== "paused")
+                game.serve(Math.random() - .5, ++round % 2 === 0);
+            cues.forEach(cue => cue.clear());
+            deadline = performance.now() + 3000;
+            state = "countdown";
+        }
         music(state === "playing" || state === "countdown");
         const waiting = !allReady();
         el("gameOverlay").hidden = state === "playing";
@@ -46,22 +75,22 @@ export function host(count) {
         if (el("call").textContent !== headline)
             el("call").textContent = headline;
         el("instructions").textContent = waiting
-            ? "Open Games on each phone. Enter its player code, then choose tilt or touch."
-            : state === "over" ? "Rally · " + game.hits + " returns"
-                : state === "countdown" ? "" : "Tilt left or right. One miss ends the game.";
-        start.hidden = waiting || state === "playing" || state === "countdown";
-        start.textContent = state === "over" ? "Play again" : state === "paused" ? "Resume" : "Start rally";
+            ? "Open Games on each phone, enter its code and turn it sideways."
+            : state === "over" ? game.hits + " returns · Tap Play again on " + (count === 1 ? "your phone" : "both phones")
+                : roundAction() ? "Tap " + roundAction() + " on " + (count === 1 ? "your phone" : "both phones") : "";
         pause.hidden = state !== "playing" && state !== "countdown";
         el("score").textContent = "Rally " + game.hits;
         best = Math.max(best, game.hits);
         el("best").textContent = "Best " + best;
-        links.forEach((link, i) => {
+        links.forEach((_, i) => {
             if (seen[i])
-                labels[i].textContent = ready(i) ? "Ready" : "Reconnect phone";
-            link.send(cues[i].packet(i, ready(i) ? notice() : "Choose a control", performance.now()));
+                labels[i].textContent = !ready(i) ? "Reconnect phone"
+                    : roundAction() && !gate.voted(i) ? "Connected" : "Ready";
+            sendState(i);
         });
     }
     function pair(i) {
+        gate.reset(i);
         cues[i].clear();
         links[i]?.close();
         seen[i] = axes[i] = 0;
@@ -79,6 +108,7 @@ export function host(count) {
             if (links[i] !== link)
                 return;
             seen[i] = axes[i] = 0;
+            gate.reset(i);
             label.textContent = "Offline";
             action.textContent = "New code";
             action.onclick = () => pair(i);
@@ -99,9 +129,9 @@ export function host(count) {
             catch {
                 return;
             }
-            if (!Array.isArray(data) || data.length !== 3)
+            if (!Array.isArray(data) || data.length !== 4)
                 return;
-            const [seq, kind, value] = data;
+            const [seq, kind, value, ticket] = data;
             if (!Number.isSafeInteger(seq) || seq <= last || !Number.isFinite(value))
                 return;
             if (kind === "tilt")
@@ -115,7 +145,10 @@ export function host(count) {
             seen[i] = kind === "idle" ? 0 : performance.now();
             if (kind === "idle")
                 label.textContent = "Waiting";
-            if (before !== ready(i))
+            if (!before && gate.voted(i))
+                gate.reset(i);
+            const changed = kind !== "idle" && roundAction() && gate.accept(i, ticket);
+            if (changed || before !== ready(i))
                 sync();
         }, lost);
         sync();
@@ -146,16 +179,6 @@ export function host(count) {
         slots.push(slot);
         pair(i);
     }
-    start.onclick = () => {
-        if (!allReady())
-            return;
-        if (state !== "paused")
-            game.serve(Math.random() - .5, ++round % 2 === 0);
-        cues.forEach(cue => cue.clear());
-        deadline = performance.now() + 3000;
-        state = "countdown";
-        sync();
-    };
     pause.onclick = () => { state = "paused"; sync(); };
     document.addEventListener("visibilitychange", sync);
     const timer = setInterval(sync, 400);
@@ -181,7 +204,7 @@ export function host(count) {
                 const link = links[player];
                 setTimeout(() => {
                     if (running && links[player] === link && ready(player)) {
-                        link.send(cues[player].packet(player, notice(), performance.now()));
+                        sendState(player);
                     }
                 }, 55);
             }

@@ -17,8 +17,8 @@ export class PadCues {
         this.cue = undefined;
     }
 
-    packet(player: number, status: string, now: number) {
-        return JSON.stringify([player, status, this.id, now < this.until ? this.cue : null]);
+    packet(player: number, status: string, now: number, state: unknown[] = []) {
+        return JSON.stringify([player, status, this.id, now < this.until ? this.cue : null, ...state]);
     }
 }
 
