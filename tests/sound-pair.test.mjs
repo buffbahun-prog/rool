@@ -40,8 +40,8 @@ test("browser SDP and full ICE lines survive multi-part ggwave playback in both 
         const received=[];
         for (const frame of frames) {
             assert.ok(frame.length<=140);
-            const samples=waveform(modem,tx,frame,audible,type==="answer");
-            if (type==="answer" && frame.length===140) assert.ok(samples.length/48000 < 5);
+            const samples=waveform(modem,tx,frame,audible,true);
+            if (frame.length===140) assert.ok(samples.length/48000 < 5);
             const padded=new Float32Array(Math.ceil((samples.length+19200)/1024)*1024);
             padded.set(samples);
             for(let pos=0;pos<padded.byteLength;pos+=4096) {
@@ -77,7 +77,7 @@ test("ignore echoes, mixed sessions, duplicate parts, truncation and damaged byt
 });
 
 test("sound rejects oversized messages and unsupported media before playback",()=>{
-    const many=Array.from({length:70},(_,i)=>"192.168.2."+(i+1));
+    const many=Array.from({length:130},(_,i)=>"192.168.2."+(i+1));
     assert.throws(()=>describe(fixture("offer",many),1,false),/Too many/);
     const source=fixture();
     source.sdp+="m=audio 9 UDP/TLS/RTP/SAVPF 111\r\n";
@@ -111,11 +111,11 @@ test("reject incomplete and non-host descriptions as a whole",()=>{
     }
 });
 
-test("a v3 frame cannot start a v4 session",()=>{
+test("a v4 frame cannot start a v5 session",()=>{
     const read=reader("offer");
     for(const frame of describe(fixture(),1,false)) {
-        assert.equal(frame[1],52);
-        frame[1]=51;
+        assert.equal(frame[1],53);
+        frame[1]=52;
         assert.equal(read(frame),undefined);
     }
 });
@@ -124,4 +124,32 @@ test("sound pairing reports route types without disclosing network details",()=>
     const source=fixture("answer",["192.168.1.7",mdns,"fd00::1"]);
     source.sdp+=host("10.0.0.2").replace("UDP","tcp")+" tcptype active\r\n";
     assert.equal(routeCounts(source.sdp),"1 IPv4, 1 IPv6, 1 mDNS, 1 TCP");
+});
+
+test("full numeric identifiers and repeated addresses round-trip exactly",()=>{
+    for(const id of ["00004568","18446744073709551615","18446744073709551616","123456789012345678901234567890"]) {
+        const source=fixture("answer",["10.100.2.3","192.168.101.234","10.100.2.3","192.168.101.234"]);
+        source.sdp=source.sdp.replace("o=- 1 1","o=- "+id+" 2").replaceAll("candidate:1 ","candidate:4294967295 ");
+        assert.deepEqual(readDescription(describe(source,42,false),"answer",42).description,source);
+    }
+});
+
+test("two-interface offer and single-interface answer fit a 15 second audio budget",async()=>{
+    const modem=await vm.runInThisContext("(function(process){"+readFileSync("public/assets/ggwave.js","utf8")+"\nreturn ggwave_factory;})()")({print(){}})
+    modem.disableLog(); const id=modem.init(modem.getDefaultParameters());
+    let seconds=.65
+    for (const type of ['offer','answer']) {
+    const hosts=type==='offer'?['192.168.43.1','10.151.194.32']:['192.168.43.120']
+    const lines=['v=0','o=- 123456789123456789 2 IN IP4 127.0.0.1','s=-','t=0 0','a=group:BUNDLE 0','a=extmap-allow-mixed','a=msid-semantic: WMS','m=application 53452 UDP/DTLS/SCTP webrtc-datachannel','c=IN IP4 '+hosts[0]]
+    for(const tcp of [false,true]) hosts.forEach((ip,i)=>lines.push(
+        'a=candidate:'+(2418245692-i-(tcp?1234:0))+' 1 '+(tcp?'tcp 1518280447':'udp 2122260223')+' '+ip+' '+(tcp?'9 typ host tcptype active':(53452+i)+' typ host')+' generation 0 network-id '+(i+1)+' network-cost 10'))
+    lines.push('a=ice-ufrag:o7+F','a=ice-pwd:12345678901234567890/a','a=ice-options:trickle','a=fingerprint:sha-256 '+Array(32).fill('AA').join(':'),'a=setup:'+(type==='offer'?'actpass':'active'),'a=mid:0','a=sctp-port:5000','a=max-message-size:262144','')
+    const a={type,sdp:lines.join('\r\n')}
+    const frames=describe(a,1,false);
+    const duration=frames.reduce((n,f)=>n+waveform(modem,id,f,false,true).length/48000,0)+.4*(frames.length-1)
+    seconds+=duration;
+    assert.deepEqual(frames.map(reader(type,1)).at(-1).description,a);
+    }
+    modem.free(id);
+    assert.ok(seconds < 15, "sample waveform duration including pauses: "+seconds);
 });

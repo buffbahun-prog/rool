@@ -107,7 +107,7 @@ export async function pairBySound(createPeer: (pc: RTCPeerConnection) => PeerTra
             record("Sending "+routeCounts(description.sdp));
             for (const [index,frame] of frames.entries()) {
                 if (index) await Promise.race([failure,new Promise(resolve=>setTimeout(resolve,400))]);
-                const samples = waveform(modem,id,frame,mode,!sender);
+                const samples = waveform(modem,id,frame,mode,true);
                 const buffer = ctx.createBuffer(1,samples.length,48000);
                 buffer.getChannelData(0).set(samples);
                 const source = ctx.createBufferSource();
