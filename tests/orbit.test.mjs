@@ -33,7 +33,7 @@ test("each curved plate stays in its hemisphere and can reach every meridian up 
 });
 
 test("repeated contacts on the returning player's side stay live until the opponent misses", () => {
-    const game = new Orbit(2);
+    const game = new Orbit(2, () => .3);
     game.position = [0,ballRadius-1+.0001,0];
     game.velocity = [.97,-.25,0];
     const first = game.tick(idle,true);
@@ -52,7 +52,7 @@ test("repeated contacts on the returning player's side stay live until the oppon
 });
 
 test("solo far hemisphere reflects automatically, only a missed bottom return ends play", () => {
-    const game = new Orbit(1);
+    const game = new Orbit(1, () => .3);
     game.serve(.23,true);
     for (let i=0; i<2000 && (!game.hits || game.defending===1); i++) game.tick(aim(game),true);
     assert.equal(game.hits,1);
@@ -66,7 +66,7 @@ test("solo far hemisphere reflects automatically, only a missed bottom return en
 
 test("predicted targets support long 3D rallies with alternating defenders and bounded motion", () => {
     for (const players of [1,2]) for (const seed of [-.49,-.23,0,.12,.34,.499]) {
-        const game = new Orbit(players);
+        const game = new Orbit(players, () => seed + .5);
         game.serve(seed,true);
         const start = game.position;
         game.tick(idle,false);
@@ -82,4 +82,45 @@ test("predicted targets support long 3D rallies with alternating defenders and b
         }
         assert.equal(game.hits,40);
     }
+});
+
+function polarHit(x,z,phase=0,radius=0) {
+    const samples = [phase,radius];
+    const game = new Orbit(2, () => {
+        assert.ok(samples.length);
+        return samples.shift();
+    });
+    game.position = [0,ballRadius-1+.0001,0];
+    game.velocity = [0,-1,0];
+    assert.equal(game.tick([x,0,z,0],true).cue,"hit");
+    assert.equal(samples.length,0);
+    near(Math.hypot(...game.velocity),1.05);
+    return unit(game.velocity);
+}
+
+test("opposite rim hits steer in opposite directions along both tangent axes", () => {
+    near(polarHit(0,0)[1],1);
+    for (const sign of [-1,1]) {
+        const rim = polarHit(-sign*.25,0);
+        assert.ok(rim[0]*sign>.17 && rim[1]>.98);
+        near(rim[0],polarHit(0,-sign*.25)[2]);
+        assert.ok(Math.abs(polarHit(-sign*.125,0)[0])<Math.abs(rim[0]));
+    }
+});
+
+test("center hits vary by at most about two degrees and keep the speed curve", () => {
+    const a = polarHit(0,0,0,.999), b = polarHit(0,0,.5,.999);
+    assert.ok(a[1] > Math.cos(.035) && a[1] < 1);
+    near(a[2],-b[2]);
+    assert.ok(Math.abs(a[2])>.034);
+});
+
+test("automatic bounces preserve mirror physics without sampling randomness", () => {
+    const game = new Orbit(1, () => assert.fail("unexpected random draw"));
+    game.defending = 1;
+    game.position = [0,1-ballRadius,0];
+    game.velocity = [.3,1,.4];
+    game.tick(idle,true);
+    assert.deepEqual(game.velocity,[.3,-1,.4]);
+    assert.ok(game.target);
 });
