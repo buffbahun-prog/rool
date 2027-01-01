@@ -38,6 +38,13 @@ export class RecieverWS extends TypedEmitter<WSEvents> {
     }
   }
 
+  // Explicit cancellation is distinct from normal signaling shutdown on success.
+  cancelInvite() {
+    const ws = this.roomConnectWS;
+    if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({type: WSMessageType.Cancel}));
+    this.close();
+  }
+
   close() {
     this.roomConnectWS?.close();
     this.roomConnectWS = null;
@@ -87,6 +94,9 @@ export class RecieverWS extends TypedEmitter<WSEvents> {
   private onMessageRecieved(msg: WSMessageEvent) {
     try {
       switch (msg.type) {
+        case WSMessageType.Cancel:
+          this.emit("cancelled", null);
+          break;
         case WSMessageType.Init:
           if (!msg.offer) throw new Error("offer from server is empty.");
           if (!msg.senderCandidates) throw new Error("sender candidates from server is empty.");

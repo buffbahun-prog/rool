@@ -290,6 +290,7 @@ export interface FileMetadataPayload {
 }
 
 export interface WSEvents {
+  cancelled: null;
   roomCreate: {
     code: string;
   };
@@ -323,7 +324,7 @@ export interface WSEvents {
   };
 }
 
-export type WSMessageEvent = {
+export type WSMessageEvent = {type: WSMessageType.Cancel} | {
   type: WSMessageType.Init;
   offer: string;
   answer: string;
@@ -344,6 +345,7 @@ export type WSMessageEvent = {
 };
 
 export enum WSMessageType {
+  Cancel = "cancel-pairing",
   Init = "init",
   Offer = "offer",
   Answer = "answer",

@@ -33,6 +33,10 @@ export function soundtrack(button, orbit) {
     music.volume = 0.32;
     let active = false;
     let enabled = true;
+    try {
+        enabled = localStorage.getItem("rool.game.music") !== "off";
+    }
+    catch { /* Storage is optional. */ }
     function update() {
         button.setAttribute("aria-pressed", String(enabled));
         button.textContent = enabled ? "Music on" : "Music off";
@@ -47,7 +51,15 @@ export function soundtrack(button, orbit) {
             update();
         });
     }
-    button.onclick = () => { enabled = !enabled; update(); };
+    update();
+    button.onclick = () => {
+        enabled = !enabled;
+        try {
+            localStorage.setItem("rool.game.music", enabled ? "on" : "off");
+        }
+        catch { /* Session only. */ }
+        update();
+    };
     return (playing) => {
         if (active === playing)
             return;

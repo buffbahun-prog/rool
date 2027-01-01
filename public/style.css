@@ -560,3 +560,151 @@ section#soundLab { max-width: 100%; display: grid; grid-template-columns: 1.12fr
 .nearbyButtons { display: flex; margin-top: 20px; gap: 10px }
 .nearbyButtons button { flex: 1; margin: 0; padding: 12px 6px }
 .nearbyButtons .primary { flex: 1.5 }
+
+/* Keep the primary task and its next action in view. */
+:root { --mint: #73f2b4; --warn: #ffc864 }
+body { padding-bottom: max(24px,env(safe-area-inset-bottom)) }
+nav a, button, summary { touch-action: manipulation }
+button, nav a, .pairOption { transition: background-color .14s, border-color .14s, filter .14s }
+button:enabled:active { filter: brightness(.82) }
+input, textarea, select { accent-color: var(--red) }
+.pin { background: #111116; border-color: #565561 }
+.pin:focus { outline-offset: 2px }
+.pin[aria-invalid] { border-color: #ffa095 }
+.fieldError, #selectionNote, #joinStatus { color: #ffc399; font-size: .94rem; text-align: left; margin: 10px 0 }
+.fieldError:empty, #selectionNote:empty { display: none }
+#code[aria-invalid] { margin-bottom: 0 }
+#code:read-only { color: var(--muted) }
+#bench select, .codeRow { max-width: 100% }
+#testSummary, #sendSummary, #infoBar:not(:empty), #infoBarR:has(#infoBarTextR:not(:empty)), #clipStatus:not(:empty) {
+  background: #202026; border-radius: 8px; padding: 14px; color: var(--paper)
+}
+#infoBar:has(#infoBarText:empty), #infoBarR:has(#infoBarTextR:empty) { display: none }
+#sendSummary { font-size: .92rem; color: var(--mint); padding-block: 8px }
+#infoBarText::before, #infoBarTextR::before { content: ""; display: inline-block; width: .5em; height: .5em; border-radius: 50%; background: var(--warn); margin-right: .6em }
+#createdRoomCodeText, #safetyNum, #clipNumber, #pairNumber, #nearbyCode {
+  font: bold clamp(2rem,6vw,3rem) ui-monospace, monospace; color: var(--mint);
+  line-height: 1.25; letter-spacing: .12em; font-variant-numeric: tabular-nums;
+  margin: 20px auto; user-select: all
+}
+#chatInvite, #createRoomCodeCont { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px }
+#chatInvite > :not(button), #createdRoomCodeText { width: 100% }
+#chatInvite button, #createRoomCodeCont button { flex: 1; padding-inline: 10px; white-space: nowrap }
+#copyInvite, #copyBtn { background: var(--paper); border-color: transparent; color: var(--ink) }
+#inviteNotice:empty { display: none }
+#inviteNotice { color: var(--mint) }
+#inviteNotice, #clipEnd { margin-top: 12px }
+#scanQrCard label { color: var(--paper) }
+#scanQrCard .safetyHint { font-size: .9rem; margin: 10px auto; max-width: 38ch }
+.methodDivider, .hostLabel {
+  display: flex; align-items: center; gap: 14px; margin: 18px 0;
+  font-size: .9rem; font-weight: 600; color: var(--muted)
+}
+.methodDivider::before, .methodDivider::after, .hostLabel::after { content: ""; height: 1px; flex: 1; background: var(--line) }
+.offlineFiles :is(.methodDivider,.safetyHint), #scanQrCard:has(#roomJoinBtn[data-busy=true]) :is(.methodDivider,.safetyHint,#roomJoinBtn) { display: none }
+#localFileList { max-height: 35dvh; overflow: auto; overscroll-behavior: contain; scrollbar-color: var(--muted) var(--panel) }
+#localFileList li { padding: 8px 10px 8px 16px }
+#localFileList button { background: transparent; border-color: transparent }
+#localFileList button:hover { background: #422422 }
+#saveTray { position: sticky; bottom: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 12px 0 max(12px,env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: var(--ink); box-shadow: 0 -8px 16px #0e0e12dd }
+#saveTray button { flex: 1; padding: 10px; margin: 0; font-size: .92rem; white-space: nowrap }
+#saveTray #downloadBtn { flex: 2 }
+#previewFileList { scroll-margin-bottom: 140px }
+#previewFileList button { scroll-margin-bottom: 145px }
+#directSound { display: inline-flex; align-items: center; gap: 8px }
+#directSound svg { width: 22px; stroke: var(--red); stroke-width: 2.3; stroke-linecap: round }
+footer :is(#speedLink,#directSound,summary) { font-weight: 600; color: var(--paper); padding: 11px 0; text-decoration: none }
+footer :is(#speedLink,#directSound,summary):hover { color: #ffa095 }
+#help[open] { flex-basis: 100% }
+.guideBody { display: grid; grid-template-columns: minmax(150px,1fr) 3fr; padding: 4px 0 12px; column-gap: 24px; max-width: 880px }
+.guideBody h3 { grid-column: 1; font-size: 1rem; color: var(--paper); margin: 12px 0 0 }
+.guideBody p { margin: 12px 0 0; grid-column: 2; font-size: .98rem }
+.guideBody a { color: var(--mint) }
+#ready { font-size: .8rem }
+#gameMenu .gameIntro { max-width: 52ch; margin: 0 0 20px }
+#gameMenu.invited :is(.gameIntro,.hostLabel) { display: none }
+#gameMenu #padForm { background: var(--panel); border-radius: 10px; border: 1px solid var(--line); padding: 18px; margin-bottom: 0 }
+#gameMenu #padForm label { font-size: .95rem }
+#padForm #padCancel { margin-top: 4px }
+#pad #padPause { width: auto; padding: 6px 14px; min-height: 44px }
+#players > div { border-radius: 6px }
+.hostLabel { color: var(--paper); font-size: 1rem }
+#gameMenu .modeGrid { margin-bottom: 0 }
+#gameMenu .gameOptions h2 { font-size: clamp(2.1rem,4vw,3rem) }
+#gameMenu .gameOptions p { font-size: .95rem }
+#gameMenu .modeGrid button { padding: 12px }
+#gameMenu .modeGrid button:hover { background: #292933 }
+#gameMenu .modeGrid strong { font-size: 1.5rem }
+#bench #testSummary { padding: 14px; border-left: 3px solid var(--mint); margin: 18px 0 }
+#networkHelp { color: #ffce8d }
+#labHint { border-left: 3px solid var(--warn); padding: 4px 12px; color: #ffdda6; font-size: .9rem }
+#labStatus:not(:empty) { margin: 12px 0; font-weight: 600; color: var(--paper) }
+#labResult { letter-spacing: normal; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere }
+@media (min-width: 861px) {
+  #gameMenu:not(.invited) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; column-gap: 20px }
+  #gameMenu #padForm { grid-column: 2; grid-row: 1 / 3; width: 100% }
+  #gameMenu h1 { margin-bottom: 12px }
+  #gameMenu .hostLabel { grid-column: 1 / -1 }
+  #gameMenu .gameCard { display: flex; flex-direction: column; margin: 0; height: 100% }
+  #gameMenu :is(.gamePoster,.orbitPoster) { height: clamp(140px,22vh,210px) }
+  #gameMenu .gamePoster svg { height: 100% }
+  #gameMenu .orbitPoster { grid-template: minmax(0,1fr) / minmax(0,1fr) }
+  #gameMenu #orbitPoster { width: 100%; height: 100%; object-fit: contain }
+  #gameMenu .gameOptions { display: flex; flex: 1; flex-direction: column; padding: 22px }
+  #gameMenu .modeGrid { margin-top: auto; padding-top: 12px }
+  .city { min-height: clamp(255px,35vh,350px) }
+  .actions button { padding-block: clamp(26px,4vh,38px) }
+}
+@media (max-width: 720px) {
+  .city { min-height: clamp(155px,25dvh,225px) }
+  .city::before { background: linear-gradient(55deg,#09090ff2,#09090f66 48%,transparent 76%) }
+  .hero { padding: 16px 20px }
+  .hero p { margin-top: 10px; font-size: .9rem }
+  #gameMenu #padForm { padding: 14px; max-width: none }
+  #gameMenu .gameIntro { font-size: .94rem; margin-bottom: 14px }
+  #gameMenu .modeGrid { flex-direction: row; gap: 8px; padding: 0; border: none; margin-top: 12px }
+  #gameMenu .modeGrid button { display: block; font-size: .8rem; padding: 10px }
+  #gameMenu .modeGrid strong { margin-bottom: 4px }
+  #gameMenu .modeGrid button { line-height: 1.4 }
+  #saveTray #downloadBtn { flex-basis: 100% }
+  .guideBody { display: block }
+  #help[open] { order: 3 }
+  footer { gap: 0 14px; font-size: .85rem }
+  #ready { margin-left: 0; width: 100%; padding-top: 2px }
+  #transferLanding .actions button { padding-block: 16px }
+  #transferLanding .actions span { font-size: .875rem }
+  .labIntro h1 { font-size: clamp(2.3rem,10vw,3rem) }
+  .labIntro p { font-size: .95rem; margin: 12px 0 }
+  #clipSetup .pairGrid > * { padding: 14px }
+}
+@media (max-width: 370px) {
+  #gameMenu #padForm, #clipSetup .pairGrid > * { padding-inline: 10px }
+  .codeRow .pin { font-size: 1.15rem }
+  .codeRow button { padding-inline: 10px }
+  #chatInvite button, #createRoomCodeCont button { padding-inline: 6px; font-size: .88rem }
+  footer { column-gap: 10px; font-size: .8rem }
+}
+@media (prefers-reduced-motion: reduce) {
+  button, nav a { transition: none }
+}
+#directSound { display: grid; grid-template-columns: 25px 1fr; gap: 0 8px; line-height: 1.4 }
+#directSound svg { grid-row: span 2 }
+#directSound span { font-size: .8rem; font-weight: 400; color: var(--muted) }
+#help summary, #speedLink, #ready { min-height: 44px }
+#labStatus:empty { display: none }
+#gameMenu .modeGrid button { min-width: 0 }
+#gameMenu .modeGrid button strong { color: #ff9487 }
+#gameMenu .modeGrid button + button strong { color: var(--blue) }
+@media (max-width: 420px) {
+  #directSound { flex-basis: 100%; grid-template-columns: 22px auto 1fr }
+  #directSound svg { grid-row: 1 }
+  #directSound span { text-align: right; font-size: .75rem }
+  #ready { margin-left: auto; width: auto; padding-top: 11px }
+  #gameMenu #orbitPoster { height: 134px }
+  #gameMenu .gameOptions h2 { font-size: 1.9rem }
+}
+@media (max-width: 355px) {
+  #directSound { grid-template-columns: 22px auto }
+  #directSound span { grid-column: 2; text-align: left }
+  #ready { margin-left: 0; padding-top: 0; width: 100% }
+}

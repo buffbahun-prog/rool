@@ -1,6 +1,6 @@
 # Rool
 
-Rool connects devices for **Files**, **Chat** and **Games**. When offline, open **Share by sound** from Files or Chat.
+Rool connects devices for **Files**, **Chat** and **Games**. Open **Share by sound** from the footer when online or from Files or Chat when offline.
 
 ## Files
 
@@ -18,7 +18,7 @@ Messages are limited to 48 KiB of UTF-8 text and use AES-GCM over WebRTC. The th
 
 Visit the app over HTTPS or localhost once and wait for **App available offline**. Use the browser's install option or Add to Home Screen. Installation is optional.
 
-After setup you can reopen the app, choose files and enter a room code offline. Keep the tab open to retain the selection. Creating or joining a room requires internet access to the existing Cloudflare Worker and Durable Object. Files travel over WebRTC. The service worker caches only app assets. The receiver uses browser-local storage for downloads.
+After setup you can reopen the app, choose files and pair by sound offline. Keep the tab open to retain the selection. Creating or joining a room requires internet access to the existing Cloudflare Worker and Durable Object. Files travel over WebRTC. The service worker caches only app assets. The receiver uses browser-local storage for downloads.
 
 New links use `/?roomCode=ABCDE`. Cloudflare redirects old `/file-transfer/` links to the root and retains the query. Updates activate after all tabs running the previous version close.
 
@@ -35,7 +35,7 @@ The microphone captures pairing signals only during setup. Nearby microphones ca
 
 ## Share by sound
 
-Open Rool online once on each device and wait for **App available offline**. When offline, choose **Share by sound** in Files or Chat. If your browser still reports online on a disconnected Wi-Fi network, the cached page is also available at `/?sound`.
+Open Rool online once on each device and wait for **App available offline**. Choose **Share by sound** in Files or Chat, online or offline. If your browser still reports online on a disconnected Wi-Fi network, the cached page is also available at `/?sound`.
 
 1. Place devices about 20 cm apart in a quiet room. Disconnect headphones, use moderate volume and keep both screens awake.
 2. On one device choose **Start listening**, allow microphone access and wait for **Mic on**.
@@ -67,7 +67,7 @@ npm run preview
 
 The build compiles TypeScript into `public/dist` and generates `public/sw.js` from the app files and `scripts/service-worker.js`. Commit the generated files with their source. Preview and deploy scripts rebuild first. Both initial and recovery signaling use the Cloudflare Worker on the app origin.
 
-To check offline support, load the app once, go offline in browser developer tools and reload. Confirm file selection and code entry work, pairing is disabled, and reconnecting restores the room buttons. Test a full transfer with two connected devices before release.
+To check offline support, load the app once, go offline in browser developer tools and reload. Confirm file selection and sound pairing are available, code entry is hidden, and reconnecting restores the room buttons. Test a full transfer with two connected devices before release.
 
 ## Speed test
 
@@ -121,7 +121,7 @@ Open **Games** and choose Solo or Versus on the Orbit Rally card. Connect each p
 
 ## Tilt Rally
 
-Open **Games** on the laptop or visit `/?games`. Existing `/?rally` links still work. Choose **Solo** for one phone or **Versus** for two. Each paddle has its own five-character code. Open Games on each phone and enter the matching code, or use **Copy link** on the laptop and open that invitation on the phone. Keep the codes private. A controller code grants control of one paddle only.
+Open **Games** on the laptop or visit `/?games`. Existing `/?rally` links still work. Choose **Solo** for one phone or **Versus** for two. Each paddle has its own five-character code. Either player can pause on their phone. Everyone confirms resume on their phone. Music preferences persist across games when local storage is available. Open Games on each phone and enter the matching code, or use **Copy link** on the laptop and open that invitation on the phone. Keep the codes private. A controller code grants control of one paddle only.
 
 The host plays an original electronic loop during countdown and play. Use **Music on** to mute it. Each phone plays a short ping and vibrates when its own paddle returns the ball. Only the player who misses gets the falling tone and double buzz. Sound and vibration are independent controller settings. Vibration requires browser and device support.
 

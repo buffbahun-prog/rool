@@ -41,6 +41,7 @@ function show(id) {
 }
 function start(count, orbit = false) {
     show("court");
+    window.scrollTo(0, 0);
     host(count, orbit);
 }
 el("orbitSolo").onclick = () => start(1, true);
@@ -68,6 +69,9 @@ function controller(link) {
     };
     let serial = 0, ticket = 0, vote = 0;
     let action = "", waiting = false, versus = false;
+    const pause = el("padPause");
+    pause.hidden = true;
+    pause.onclick = () => link.send(JSON.stringify(["pause", ticket]));
     serve.hidden = true;
     el("padState").textContent = "Connecting…";
     el("touchOn").hidden = false;
@@ -266,6 +270,7 @@ function controller(link) {
                 ? [point[0] / 10000, point[1] / 10000] : null;
             paintMap();
         }
+        pause.hidden = label !== "" || kind === "idle";
         ticket = nextTicket;
         action = label;
         waiting = accepted === true;
@@ -291,19 +296,36 @@ el("padForm").onsubmit = e => {
         return;
     pairing = true;
     connectivity();
-    el("joinStatus").textContent = "Connecting to the court…";
+    const cancel = el("padCancel");
+    cancel.hidden = false;
+    code.readOnly = true;
+    el("joinStatus").textContent = "Connecting to the game… Keep the game screen open for up to 30 seconds.";
     let pad;
-    function failed() {
+    function reset() {
+        code.readOnly = false;
+        cancel.hidden = true;
         pad?.close();
         pairing = false;
         document.body.classList.remove("playing");
         el("gameMenu").hidden = false;
         el("gameExit").hidden = el("pad").hidden = true;
-        el("joinStatus").textContent = "Connection lost. Check the code or request a new one on the laptop.";
+        code.focus();
+        code.select();
         connectivity();
     }
+    function failed() {
+        reset();
+        el("joinStatus").textContent = "Game disconnected. Check the code or start a new game on the laptop.";
+    }
+    cancel.onclick = () => {
+        link.cancelJoin();
+        reset();
+        el("joinStatus").textContent = "Connection canceled.";
+    };
     const link = new PadLink(() => {
+        cancel.hidden = true;
         show("pad");
+        window.scrollTo(0, 0);
         pad = controller(link);
     }, raw => {
         let data;

@@ -58,6 +58,7 @@ export function host(count, orbit = false) {
     const draw = game instanceof Orbit ? orbitLayout(field, game) : renderer(field, game);
     const axes = [0, 0, 0, 0];
     const seen = [0, 0];
+    const connected = [false, false];
     const links = [];
     const slots = [];
     const labels = [];
@@ -82,7 +83,11 @@ export function host(count, orbit = false) {
             return "Paused";
         if (state === "playing")
             return "Rally " + game.hits;
-        return allReady() ? "Ready" : "Pair your " + (count === 1 ? "phone" : "phones");
+        if (allReady())
+            return "Ready";
+        if (connected.slice(0, count).every(Boolean))
+            return "Choose controls";
+        return "Pair your " + (count === 1 ? "phone" : "phones");
     }
     function roundAction() {
         if (state === "waiting")
@@ -128,10 +133,15 @@ export function host(count, orbit = false) {
         const headline = notice();
         if (el("call").textContent !== headline)
             el("call").textContent = headline;
+        const missing = links.findIndex((_, i) => !connected[i]);
+        const pending = links.map((_, i) => i).filter(i => !gate.voted(i));
+        const device = count === 1 ? "your phone" : pending.length === 1 ?
+            "Player " + (pending[0] + 1) + "’s phone" : "both phones";
         el("instructions").textContent = waiting
-            ? "Open Games on each phone, enter its code and turn it sideways."
-            : state === "over" ? game.hits + " returns · Tap Play again on " + (count === 1 ? "your phone" : "both phones")
-                : roundAction() ? "Tap " + roundAction() + " on " + (count === 1 ? "your phone" : "both phones") : "";
+            ? missing >= 0 ? "Open Games on " + (count === 1 ? "your phone" : "Player " + (missing + 1) + "’s phone") + " and enter its code."
+                : "Turn the phone sideways and choose tilt or touch."
+            : roundAction() ? (state === "over" ? game.hits + " returns · " : "") +
+                "Tap " + roundAction() + " on " + device : "";
         pause.hidden = state !== "playing" && state !== "countdown";
         el("score").textContent = "Rally " + game.hits;
         best = Math.max(best, game.hits);
@@ -148,6 +158,7 @@ export function host(count, orbit = false) {
         cues[i].clear();
         links[i]?.close();
         seen[i] = axes[i] = axes[i + 2] = 0;
+        connected[i] = false;
         const slot = slots[i];
         const name = document.createElement("b");
         name.textContent = names[i];
@@ -156,6 +167,9 @@ export function host(count, orbit = false) {
         const action = document.createElement("button");
         action.textContent = "New code";
         action.onclick = () => pair(i);
+        name.id = "playerSlot" + i;
+        action.id = "playerAction" + i;
+        action.setAttribute("aria-labelledby", action.id + " " + name.id);
         slot.replaceChildren(name, label, action);
         let last = -1;
         let openedAt = 0;
@@ -164,12 +178,14 @@ export function host(count, orbit = false) {
                 return;
             seen[i] = axes[i] = axes[i + 2] = 0;
             gate.reset(i);
-            label.textContent = "Offline";
+            connected[i] = false;
+            label.textContent = "Disconnected";
             action.textContent = "New code";
             action.onclick = () => pair(i);
             sync();
         }
         const link = links[i] = new PadLink(() => {
+            connected[i] = true;
             openedAt = performance.now();
             label.textContent = "Connected";
             action.textContent = "Replace";
@@ -183,6 +199,11 @@ export function host(count, orbit = false) {
                 data = JSON.parse(raw);
             }
             catch {
+                return;
+            }
+            if (Array.isArray(data) && data[0] === "pause" && data[1] === gate.ticket(i)) {
+                if (state === "playing" || state === "countdown")
+                    pause.click();
                 return;
             }
             if (!Array.isArray(data) || (data.length !== 4 && data.length !== 5))
@@ -209,7 +230,7 @@ export function host(count, orbit = false) {
             const before = ready(i);
             seen[i] = kind === "idle" ? 0 : performance.now();
             if (kind === "idle")
-                label.textContent = "Waiting";
+                label.textContent = "Choose controls";
             if (!before && gate.voted(i))
                 gate.reset(i);
             const changed = kind !== "idle" && roundAction() && gate.accept(i, ticket);

@@ -34,6 +34,17 @@ function offerInvite(room: string) {
     const note = el("inviteNotice");
     const manual = el("manualInvite") as HTMLInputElement;
     invite.hidden = false;
+    el("copyChatCode").onclick = async () => {
+        try {
+            await navigator.clipboard.writeText(room);
+            note.textContent = "Chat code copied.";
+        } catch {
+            manual.value = room;
+            manual.hidden = false;
+            manual.select();
+            note.textContent = "Copy the selected code.";
+        }
+    };
     el("copyInvite").onclick = async () => {
         try {
             await navigator.clipboard.writeText(url);
@@ -81,7 +92,7 @@ function update() {
     draft.style.height = Math.max(44, draft.scrollHeight) + "px";
     const large = new TextEncoder().encode(draft.value).length > clipLimit;
     send.disabled = !online || busy || !draft.value.trim() || large;
-    sent.textContent = large ? "Shorten the text to 48 KiB or less." : "";
+    sent.textContent = large ? "This message is too long. Split it into smaller messages (48 KB each)." : "";
 }
 function clear() {
     revision++;
@@ -90,11 +101,16 @@ function clear() {
     clearChat();
     update();
 }
+function warnBeforeLeaving(event: BeforeUnloadEvent) {
+    event.preventDefault();
+    event.returnValue = true;
+}
 function finish(message: string) {
     if (ended) return;
     ended = true;
     online = false;
     clearTimeout(timer);
+    window.removeEventListener("beforeunload", warnBeforeLeaving);
     socket?.close();
     peer?.endClipboard();
     clear();
@@ -130,10 +146,12 @@ async function pair(host: boolean) {
     rtc.on("error", error => finish(error.message));
     rtc.on("safetyCode", ({value}) => {
         if (ended || link.paired) return;
-        el("chatStep").textContent = "Compare codes";
-        wait("Continue only if both devices show this safety code.", 180);
+        el("chatStep").textContent = "Check both screens";
+        number.setAttribute("aria-label","Safety number");
+        wait("Compare the safety numbers. If they differ, cancel.", 180);
         number.textContent = value;
         number.hidden = confirm.hidden = false;
+        confirm.focus();
         confirm.onclick = () => {
             number.hidden = confirm.hidden = true;
             wait("Waiting for the other device to confirm…", 180);
@@ -145,6 +163,7 @@ async function pair(host: boolean) {
         socket?.close();
         online = true;
         number.hidden = confirm.hidden = true;
+        window.addEventListener("beforeunload", warnBeforeLeaving);
         openChat(host);
         status.textContent = "Connected · Either device can send.";
         update();
@@ -164,9 +183,10 @@ async function pair(host: boolean) {
     if (host) {
         const ws = socket = new SenderWS();
         ws.on("error", fail);
+        ws.on("cancelled", () => finish("The other device canceled pairing. Start a new chat to try again."));
         ws.on("answer", p => {
             number.hidden = invite.hidden = true;
-            wait("Connecting devices…");
+            wait("Connecting… Keep both screens open for up to 45 seconds.");
             void rtc.setAnswer(p.value).catch(fail);
         });
         ws.on("recieverCandidates", p => void rtc.addRemoteCandidate(p.value).catch(fail));
@@ -180,6 +200,7 @@ async function pair(host: boolean) {
         if (ended) return;
         wait("Open the link on the other device or enter this code in Chat.", 300);
         offerInvite(room);
+        number.setAttribute("aria-label","Chat code");
         number.textContent = room;
         number.hidden = false;
     } else {
@@ -187,8 +208,9 @@ async function pair(host: boolean) {
         rtc.setRoom(code);
         const ws = socket = new RecieverWS();
         ws.on("error", fail);
+        ws.on("cancelled", () => finish("The other device canceled pairing. Start a new chat to try again."));
         ws.on("offer", p => {
-            wait("Connecting devices…");
+            wait("Connecting… Keep both screens open for up to 45 seconds.");
             void rtc.setOffer(p.value).catch(fail);
         });
         ws.on("senderCandidates", p => void rtc.addRemoteCandidate(p.value).catch(fail));
@@ -250,7 +272,10 @@ el("clipClear").onclick = () => {
 el("chatLeave").onclick = () => {
     if (window.confirm("Leave and clear this chat on both connected devices?")) finish("Session ended.");
 };
-end.onclick = () => location.replace("/?clipboard");
+end.onclick = () => {
+    socket?.cancelInvite();
+    location.replace("/?clipboard");
+};
 window.addEventListener("pagehide", () => finish("Session ended."));
 document.addEventListener("visibilitychange", () => { if (document.hidden) stopTyping(); if (!ended) peer?.setBackground(document.hidden); });
 el("offline").textContent = "Pairing and reconnecting require internet access.";

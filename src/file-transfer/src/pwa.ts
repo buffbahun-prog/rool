@@ -9,6 +9,7 @@ function updateConnection() {
   document.body.classList.toggle("offlineFiles", !navigator.onLine && page === "Files");
   notice.hidden = navigator.onLine || lab;
   document.getElementById("soundLink")!.hidden = navigator.onLine || (page !== "Files" && page !== "Chat");
+  document.getElementById("directSound")!.hidden = lab || !document.getElementById("soundLink")!.hidden;
   const network = document.getElementById("network")!;
   network.textContent = navigator.onLine ? "Online" : "Offline";
   network.classList.toggle("disconnected", !navigator.onLine);

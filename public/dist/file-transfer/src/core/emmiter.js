@@ -9,6 +9,7 @@ export class TypedEmitter {
     off(event, fn) {
         this.listeners[event] = this.listeners[event]?.filter(f => f !== fn);
     }
+    clearListeners() { this.listeners = {}; }
     emit(event, payload) {
         this.listeners[event]?.forEach(fn => fn(payload));
     }

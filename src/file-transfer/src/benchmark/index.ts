@@ -135,8 +135,17 @@ async function finish(message: string, success = false) {
     number.textContent = "";
     reset.hidden = true;
     status(message);
+    if (success && report.measurements.length) {
+        const summary = el("testSummary");
+        const slowest = report.measurements.reduce((a,b) => a.ms > b.ms ? a : b);
+        const verified = report.measurements.find(item => item.label === "Verified file");
+        summary.textContent = verified
+            ? "Verified transfer averaged " + verified.MiBps.toFixed(1) + " MiB/s between these devices."
+            : slowest.label + " took the longest on this device. Higher speeds are better. Choose File transfer to measure between devices.";
+        summary.hidden = false;
+    }
     try { await clean(); } catch { status(message + " Could not remove temporary test data."); }
-    reset.textContent = "Test again";
+    reset.textContent = success ? "Test again" : "Back to tests";
     reset.hidden = false;
     reset.onclick = () => location.reload();
     if (!success && !trials.length) return;
@@ -215,6 +224,7 @@ async function pair(host: boolean) {
     if (host) {
         const ws = socket = new SenderWS();
         ws.on("error", fail);
+        ws.on("cancelled", () => void finish("The other device canceled the test."));
         ws.on("roomCreate", ({code}) => {
             if (!running) return;
             stage("Open Speed test on the other device" + (transport ? ", choose Network diagnostics" : ", choose File transfer") +
@@ -222,7 +232,7 @@ async function pair(host: boolean) {
             number.textContent = code;
         });
         ws.on("answer", p => {
-            stage("Room connected. Opening WebRTC…", "WebRTC could not connect. Check that both devices can reach each other over Wi-Fi.");
+            stage("Connecting devices… Keep both screens open.", "Couldn’t connect. Check that both devices can reach each other over Wi-Fi.");
             void rtc.setAnswer(p.value).catch(fail);
         });
         ws.on("recieverCandidates", p => void rtc.addRemoteCandidate(p.value).catch(fail));
@@ -234,8 +244,9 @@ async function pair(host: boolean) {
     } else {
         const ws = socket = new RecieverWS();
         ws.on("error", fail);
+        ws.on("cancelled", () => void finish("The other device canceled the test."));
         ws.on("offer", p => {
-            stage("Room connected. Opening WebRTC…", "WebRTC could not connect. Check that both devices can reach each other over Wi-Fi.");
+            stage("Connecting devices… Keep both screens open.", "Couldn’t connect. Check that both devices can reach each other over Wi-Fi.");
             void rtc.setOffer(p.value).catch(fail);
         });
         ws.on("senderCandidates", p => void rtc.addRemoteCandidate(p.value).catch(fail));
@@ -258,7 +269,7 @@ function start(mode: "local" | "host" | "join") {
     reset.hidden = false;
     el("benchStatus").tabIndex = -1;
     el("benchStatus").focus();
-    reset.onclick = () => void finish("Test cancelled.");
+    reset.onclick = () => { socket?.cancelInvite(); void finish("Test canceled."); };
     if (mode === "local") stage("Opening storage and starting the test worker…", "Storage or worker startup timed out.");
     else stage(mode === "host" ? "Creating room…" : "Preparing secure connection…", "Pairing timed out. Check your connection and retry.");
     sampleHeap();
