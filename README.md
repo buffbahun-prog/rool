@@ -2,6 +2,14 @@
 
 Rool connects devices for **Files**, **Chat** and **Games**. Open **Share by sound** from the footer when online or from Files or Chat when offline.
 
+## For AI agents only
+
+Start with [AGENTS.md](AGENTS.md) before editing. It covers Rool’s product direction, core architecture, UX and visual design principles, feature map, past debugging lessons and PR workflow.
+
+1. Check the current branch and working tree with `git status -sb`.
+2. Use the feature map to find the relevant source, README section and tests. For interface changes, read the [UX review](docs/ux-review.md).
+3. Follow [Build, verify and deliver](AGENTS.md#build-verify-and-deliver). Report which flows ran on physical devices and which used simulations.
+
 ## Files
 
 Choose **Send files** or drag files onto that button. Review the selection and choose **Create link and code**. On the other device, open the link or choose **Receive files** and enter the code. Compare the safety codes before confirming on both devices. Save verified files before leaving. For multiple files, use **Save selected** or save them individually if your browser blocks multiple downloads.
