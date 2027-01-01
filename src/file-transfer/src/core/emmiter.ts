@@ -13,6 +13,8 @@ export class TypedEmitter<TEvents extends Record<string, any>> {
     this.listeners[event] = this.listeners[event]?.filter(f => f !== fn);
   }
 
+  clearListeners() { this.listeners = {}; }
+
   emit<K extends keyof TEvents>(event: K, payload: TEvents[K]) {
     this.listeners[event]?.forEach(fn => fn(payload));
   }

@@ -1,3 +1,4 @@
+import { microphoneHint } from "./microphone.js";
 import { PeerTransfer } from "../core/peer-transfer.js";
 import { PeerType } from "../types.js";
 import { pairBySound } from "./pair.js";
@@ -194,10 +195,9 @@ export function openPairing(sender, files, bind, notify) {
         catch (error) {
             if (signal.aborted)
                 return;
-            stop(error instanceof DOMException ?
-                (error.name === "NotAllowedError" ? "Allow microphone access in site settings, then retry." :
-                    "Check your microphone and local network access, then retry.") :
-                error instanceof Error ? error.message : "Couldn’t pair. Try again on both devices.");
+            stop(microphoneHint(error) ?? (error instanceof DOMException ?
+                "Check your microphone and local network access, then retry." :
+                error instanceof Error ? error.message : "Couldn’t pair. Try again on both devices."));
         }
     }
     cancel.onclick = () => stop();

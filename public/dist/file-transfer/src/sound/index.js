@@ -1,3 +1,4 @@
+import { microphoneHint } from "./microphone.js";
 import { bytes, loadModem, waveform } from "./codec.js";
 import { estimate, frames, gapMs, limit, nameLimit, reader } from "./packet.js";
 document.title = "Rool · Share by sound";
@@ -268,9 +269,8 @@ async function start() {
         }, 250);
     }
     catch (error) {
-        const denied = error instanceof DOMException && error.name === "NotAllowedError";
-        finish(denied && !sending ? "Microphone blocked. Allow it in site settings, then try again." :
-            sending ? "Couldn’t send. Check your file and speaker." : "Couldn’t listen. Check your microphone and try again.");
+        finish(sending ? "Couldn’t send. Check your file and speaker." :
+            microphoneHint(error) ?? "Couldn’t listen. Check your microphone and try again.");
     }
 }
 listen.onclick = () => choose(false);

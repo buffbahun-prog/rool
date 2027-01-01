@@ -28,6 +28,11 @@ export class PadLink {
         this.failed();
     };
 
+    cancelJoin() {
+        this.socket?.cancelInvite();
+        this.close();
+    }
+
     close() {
         this.stopped = true;
         clearTimeout(this.timer);
@@ -86,6 +91,7 @@ export class PadLink {
         let code = "";
         ws.on("roomCreate", p => { code = p.code; });
         ws.on("error", this.fail);
+        ws.on("cancelled", this.fail);
         ws.on("answer", p => {
             if (!this.claimed) this.timer = setTimeout(this.fail, 30000);
             void this.accept(p.value).catch(this.fail);
@@ -106,6 +112,7 @@ export class PadLink {
     async join(code: string) {
         const ws = this.socket = new RecieverWS();
         ws.on("error", this.fail);
+        ws.on("cancelled", this.fail);
         ws.on("offer", p => void this.accept(p.value).catch(this.fail));
         ws.on("senderCandidates", this.add);
         this.pc.ondatachannel = e => this.bind(e.channel);

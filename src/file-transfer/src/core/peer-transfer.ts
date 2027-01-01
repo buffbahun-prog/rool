@@ -307,7 +307,7 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
       if (this.interrupted || this.sendFailed) return;
       if (this.clipboard) {
         if (payload[0] === DataType.ClipboardEnd) {
-            return this.failSend(new Error("The other device ended this clipboard session."));
+            return this.failSend(new Error("The other device left the chat."));
         }
         if (payload[0] === DataType.Clipboard) {
             this.clipboard.receive(payload.subarray(1)).catch(error => {
@@ -1166,6 +1166,16 @@ export class PeerTransfer extends TypedEmitter<TransferEvents> {
         ackPacket[1] = outFileId;
         await this.sendWithBackPressure(ackPacket);
     }
+  }
+
+  cancelInvitation() {
+    this.clearListeners();
+    this.sendFailed = true;
+    this.recovery?.stop();
+    this.sender?.stop();
+    clearTimeout(this.syncTimeout);
+    this.dataChannel = null;
+    this.pc.close();
   }
 
   cancelLocalPairing() {

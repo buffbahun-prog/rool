@@ -114,6 +114,7 @@ export var WorkerAction;
 })(WorkerAction || (WorkerAction = {}));
 export var WSMessageType;
 (function (WSMessageType) {
+    WSMessageType["Cancel"] = "cancel-pairing";
     WSMessageType["Init"] = "init";
     WSMessageType["Offer"] = "offer";
     WSMessageType["Answer"] = "answer";
